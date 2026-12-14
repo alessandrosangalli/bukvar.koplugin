@@ -34,18 +34,28 @@ function Driver:onReaderReady()
             w("conectado depois:", tostring(b.driveSignedIn()))
             local d = driveData()
             w("primeira sincronização criou o arquivo:", tostring(d ~= nil))
-            -- salva uma palavra no Kindle e sincroniza pelo menu
+            -- salva uma palavra no Kindle: sobe sozinha pouco depois (sem menu)
             local Store = require("bukvar_store")
             local dict = b.getDict()
+            b.AFTER_SAVE = nil -- o padrão: logo depois de salvar
             b.updateData(function(dd)
                 Store.saveWord(dd, Store.wordFromLookup(dd, "книги", dict:lookup("книги"), "Мы читали книги.", 1, nil),
                     os.time() * 1000, function() return "kindle1" end)
             end)
             w("pendente depois de salvar:", tostring(b.loadDriveState().dirty))
-            b:syncNow{ manual = true }
+            UIManager:scheduleIn(4, function()
             d = driveData()
             w("palavra do Kindle no Drive:", d and d.words.kindle1 and d.words.kindle1.lemma or "não")
             w("pendente depois de sincronizar:", tostring(b.loadDriveState().dirty))
+            -- outra palavra, e o Kindle vai dormir antes da sincronização agendada
+            b.AFTER_SAVE = 1000
+            b.updateData(function(dd)
+                Store.saveWord(dd, Store.wordFromLookup(dd, "замке", dict:lookup("замке"), nil, 1, nil),
+                    os.time() * 1000, function() return "kindle2" end)
+            end)
+            self.ui:handleEvent(require("ui/event"):new("Suspend"))
+            d = driveData()
+            w("ao dormir, enviou:", d and d.words.kindle2 and d.words.kindle2.lemma or "não")
             -- o celular salva uma palavra
             local now = os.time() * 1000
             b.httpRequest{ method = "POST", url = base .. "/_phone", headers = { ["Content-Type"] = "application/json" },
@@ -72,6 +82,7 @@ function Driver:onReaderReady()
                         UIManager:quit()
                     end)
                 end)
+            end)
             end)
         end)
     end)

@@ -130,6 +130,8 @@ end
 function ReviewScreen:save()
     local ok, err = Store.save(self.plugin.dataPath(), self.data, self.plugin.codec())
     if not ok then logger.warn("bukvar: não gravou a revisão", err) end
+    -- pendente para o Drive (vai ao fechar a revisão; sem Wi-Fi, na próxima sincronização)
+    if ok and self.plugin.markDirty then self.plugin.markDirty(false) end
     return ok, err
 end
 
@@ -255,6 +257,7 @@ end
 
 function ReviewScreen:onClose()
     UIManager:close(self, "full")
+    if self.plugin.review then self.plugin.review.open = false end
     -- as respostas vão para o Drive (com o Wi-Fi já ligado)
     if self.changed and self.plugin.autoSync then
         UIManager:nextTick(function() self.plugin:autoSync() end)
@@ -268,12 +271,14 @@ end
 
 return function(Bukvar)
     Bukvar.ReviewScreen = ReviewScreen
+    Bukvar.review = { open = false } -- compartilhado entre a classe e as instâncias (o Drive não sincroniza no meio)
     Bukvar.cardIpa = cardIpa
 
     --- Abre a revisão; com o Drive conectado e o Wi-Fi ligado, sincroniza antes (traz as revisões do celular).
     function Bukvar:showReview()
         if self.autoSync then self:autoSync() end
         local screen = ReviewScreen:new{ plugin = self }
+        Bukvar.review.open = true
         UIManager:show(screen)
         return screen
     end

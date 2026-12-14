@@ -1,7 +1,7 @@
 --[[--
 Sincronização com o Google Drive dentro do KOReader: entrar com um código (sem senha no Kindle), sincronizar
-pelo menu e, com o Wi-Fi já ligado, sozinho ao abrir e fechar a revisão e ao fechar um livro em que salvou
-palavras. Acrescenta métodos à classe do plugin; a lógica está em bukvar_gdrive.lua e bukvar_sync.lua.
+pelo menu e, com o Wi-Fi já ligado, sozinho: logo depois de salvar uma palavra, ao abrir e fechar a revisão,
+ao fechar um livro e quando o Kindle vai dormir (estes dois, só se houver mudança pendente). Acrescenta métodos à classe do plugin; a lógica está em bukvar_gdrive.lua e bukvar_sync.lua.
 
 As credenciais do cliente OAuth ("TV e dispositivos de entrada limitada", no mesmo projeto do Google Cloud do
 app) vêm de bukvar_google.lua, gerado pelo workflow de release, ou de koreader/bukvar/google.json.
@@ -23,6 +23,7 @@ local Store = require("bukvar_store")
 local Sync = require("bukvar_sync")
 
 local SETTING_AUTO = "bukvar_drive_auto"
+local AFTER_SAVE = 1 -- segundos depois de salvar (o aviso "Palavra salva" aparece antes do envio)
 
 local function nowMs() return os.time() * 1000 end
 
@@ -184,7 +185,8 @@ return function(Bukvar)
     -- --------------------------------------------------------------- sincronizar
     --[[--
     Sincroniza agora (bloqueia a tela por alguns segundos). `opts.manual`: liga o Wi-Fi se precisar e mostra o
-    resultado; sem ele, só roda com o Wi-Fi já ligado e só avisa se algo chegou. Devolve true se sincronizou.
+    resultado; sem ele, só roda com o Wi-Fi já ligado e só avisa se algo chegou. `opts.quiet`: sem nenhuma janela
+    (só o aviso de login vencido). Devolve true se sincronizou.
     `opts.done(ok)`: chamada no fim (também quando não roda).
     ]]
     function Bukvar:syncNow(opts)
@@ -202,9 +204,12 @@ return function(Bukvar)
             end
             return finish(false)
         end
-        local busy = InfoMessage:new{ text = _("Sincronizando com o Google Drive…") }
-        UIManager:show(busy)
-        UIManager:forceRePaint()
+        local busy
+        if not opts.quiet then
+            busy = InfoMessage:new{ text = _("Sincronizando com o Google Drive…") }
+            UIManager:show(busy)
+            UIManager:forceRePaint()
+        end
         local ok, res, info = pcall(function()
             local drive = Bukvar.drive()
             if not drive then return nil, _("login do Google não configurado") end
@@ -221,7 +226,7 @@ return function(Bukvar)
             Bukvar.saveDriveState(st)
             return true, sinfo
         end)
-        UIManager:close(busy)
+        if busy then UIManager:close(busy) end
         if not ok or not res then
             local err = ok and info or res
             logger.warn("bukvar: sincronização", err)
@@ -235,7 +240,7 @@ return function(Bukvar)
         local parts = {}
         if info.newWords > 0 then parts[#parts + 1] = T(_("%1 palavras novas"), info.newWords) end
         if info.newReviews > 0 then parts[#parts + 1] = T(_("%1 respostas"), info.newReviews) end
-        if #parts > 0 then
+        if #parts > 0 and not opts.quiet then
             UIManager:show(Notification:new{ text = T(_("Drive: chegaram %1"), table.concat(parts, ", ")) })
         elseif opts.manual then
             UIManager:show(Notification:new{ text = _("Sincronizado com o Google Drive") })
@@ -243,12 +248,30 @@ return function(Bukvar)
         return finish(true)
     end
 
-    --- Marca que há mudanças para enviar (o fechamento do livro sincroniza).
-    function Bukvar.markDirty()
+    --[[--
+    Marca que há mudanças para enviar e (salvo com `soon == false`) agenda uma sincronização silenciosa para logo
+    depois (AFTER_SAVE segundos), para o aviso da palavra salva aparecer antes.
+    ]]
+    local soonTask
+    function Bukvar.markDirty(soon)
         if not Bukvar.driveSignedIn() then return end
         local st = Bukvar.loadDriveState()
         st.dirty = true
         Bukvar.saveDriveState(st)
+        if soon == false then return end
+        if soonTask then UIManager:unschedule(soonTask) end
+        soonTask = function()
+            soonTask = nil
+            Bukvar.syncPending(Bukvar)
+        end
+        UIManager:scheduleIn(Bukvar.AFTER_SAVE or AFTER_SAVE, soonTask)
+    end
+
+    --- Sincroniza em silêncio se há mudança pendente, o Wi-Fi está ligado e a revisão não está aberta.
+    function Bukvar:syncPending()
+        if (Bukvar.review and Bukvar.review.open) or not self:driveAuto() or not Bukvar.driveSignedIn() then return false end
+        if not Bukvar.loadDriveState().dirty then return false end
+        return self:syncNow{ quiet = true }
     end
 
     function Bukvar:autoSync(done)
@@ -257,7 +280,12 @@ return function(Bukvar)
     end
 
     function Bukvar:onCloseDocument()
-        if self:driveAuto() and Bukvar.driveSignedIn() and Bukvar.loadDriveState().dirty then self:syncNow() end
+        self:syncPending()
+    end
+
+    --- O Kindle vai dormir: envia o que estiver pendente (só com o Wi-Fi ligado; senão, fica para a próxima).
+    function Bukvar:onSuspend()
+        self:syncPending()
     end
 
     -- ------------------------------------------------------------------- menu
@@ -296,7 +324,7 @@ return function(Bukvar)
                         end,
                     },
                     {
-                        text = _("Sincronizar sozinho com o Wi-Fi ligado (revisão e fim da leitura)"),
+                        text = _("Sincronizar sozinho quando o Wi-Fi estiver ligado"),
                         checked_func = function() return self:driveAuto() end,
                         callback = function() G_reader_settings:saveSetting(SETTING_AUTO, not self:driveAuto()) end,
                     },

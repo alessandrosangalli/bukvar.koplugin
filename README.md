@@ -17,7 +17,8 @@ revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android),
 > - **Bukvar → Google Drive**: entre uma vez com um código (abra google.com/device no celular e digite o código
 >   que o Kindle mostra). Daí em diante o Kindle e o app usam o mesmo `bukvar.json` do Drive, mesclado registro a
 >   registro: salve palavras lendo no Kindle e revise no celular (ou nos dois). Com o Wi-Fi ligado, sincroniza
->   sozinho ao abrir e fechar a revisão e ao fechar um livro em que salvou palavras; no menu, *Sincronizar agora*.
+>   sozinho logo depois de salvar uma palavra e ao abrir e fechar a revisão; o que ficou pendente (salvo sem Wi-Fi)
+>   vai quando o Kindle dorme ou se fecha um livro com o Wi-Fi ligado. No menu, *Sincronizar agora*.
 >   O app traduz no celular as frases das palavras que vieram do Kindle.
 
 ## Já dá para usar: o dicionário
