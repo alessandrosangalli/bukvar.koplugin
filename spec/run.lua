@@ -1,6 +1,6 @@
--- Testes do port do agendador (bukvar_srs.lua) contra o TypeScript.
+-- Testes contra o app: agendador (bukvar_srs.lua), mescla (bukvar_merge.lua) e busca no dicionário (bukvar_dict.lua).
 --
---   cd koreader/bukvar.koplugin && TZ=America/Sao_Paulo luajit spec/run.lua
+--   TZ=America/Sao_Paulo luajit spec/run.lua
 --
 -- Ou spec/run.sh, que roda nos dois fusos dos casos de referência (e usa o LuaJIT do pacote
 -- Python `lupa` se não houver luajit instalado).
@@ -158,6 +158,168 @@ do
     eq("nada novo", mg.sameContent(mg.merge(a, data({ word("a", 1) }, 9)), a), true)
     eq("algo novo", mg.sameContent(mg.merge(a, data({ word("b", 1) })), a), false)
     print("bukvar_merge: casos do merge.test.ts")
+end
+
+-- -------------------------------------------------- dicionário (dict.ts e WordPanel do app)
+do
+    local ok, sqlite = pcall(require, "sqlite_ffi")
+    if not ok then
+        print("sem FFI/libsqlite3: pulando os casos do dicionário (" .. tostring(sqlite) .. ")")
+        failures = failures + 1
+    else
+        local bd = require("bukvar_dict")
+        local conn = sqlite.open("spec/mini-dict.sqlite")
+        local dict = bd.new(conn, json.decode)
+        local ref = json.read("spec/dict_ref.json")
+        -- Os pedaços JSON do app guardam a tônica como posições sobre a chave (minúscula): o app mostra "москва́",
+        -- o SQLite tem "Москва́". Nesses campos só a caixa pode diferir.
+        local function eqCase(where, got, exp)
+            if got and exp and got ~= exp and bd.lower(got) == exp then got = exp end
+            eq(where, got, exp)
+        end
+        local function list(where, got, exp)
+            eq(where .. " #", #got, #exp)
+            for i = 1, math.max(#got, #exp) do eq(where .. "[" .. i .. "]", got[i], exp[i]) end
+        end
+        for _, c in ipairs(ref.cases) do
+            local w = "busca '" .. c.input .. "'"
+            local r, e = dict:lookup(c.input), c.lookup
+            eq(w .. " word", r.word, e.word)
+            eqCase(w .. " stressed", r.stressed, e.stressed)
+            eq(w .. " #analyses", #r.analyses, #e.analyses)
+            for i, ea in ipairs(e.analyses) do
+                local a = r.analyses[i] or { grammar = {} }
+                eq(w .. " analyses[" .. i .. "].lemma", a.lemma, ea.lemma)
+                eq(w .. " analyses[" .. i .. "].stressed", a.stressed, ea.stressed)
+                eq(w .. " analyses[" .. i .. "] #grammar", #a.grammar, #ea.grammar)
+                for j, g in ipairs(ea.grammar) do list(w .. " grammar " .. i .. "." .. j, a.grammar[j] or {}, g) end
+            end
+            eq(w .. " #entries", #r.entries, #e.entries)
+            for i, ee in ipairs(e.entries) do
+                local x = r.entries[i] or { senses = {} }
+                for _, f in ipairs({ "lemma", "stressed", "pos", "ipa", "audio" }) do
+                    eq(w .. " entries[" .. i .. "]." .. f, x[f], ee[f])
+                end
+                eq(w .. " entries[" .. i .. "] #senses", #x.senses, #ee.senses)
+                for j, s in ipairs(ee.senses) do
+                    eq(w .. " sense " .. i .. "." .. j .. " en", (x.senses[j] or {}).en, s.en)
+                    eq(w .. " sense " .. i .. "." .. j .. " pt", (x.senses[j] or {}).pt, s.pt)
+                end
+            end
+            local v, ev = bd.view(c.input, r), c.view
+            for _, f in ipairs({ "mainLemma", "lemmaStressed", "showLemma", "meaning" }) do
+                eq(w .. " view." .. f, v[f], ev[f])
+            end
+            eqCase(w .. " view.head", v.head, ev.head)
+            list(w .. " view.chips", v.chips, ev.chips)
+            list(w .. " view.alsoGrammar", v.alsoGrammar, ev.alsoGrammar)
+            list(w .. " view.otherLemmas", v.otherLemmas, ev.otherLemmas)
+            -- o HTML sai sem erro e com a palavra
+            local html = bd.html(c.input, r)
+            checks = checks + 1
+            if not html:find(bd.esc(v.head), 1, true) then fail(w .. " html", "sem o cabeçalho") end
+        end
+        eq("hasCyr книга", bd.hasCyr("книга"), true)
+        eq("hasCyr hello", bd.hasCyr("hello"), false)
+        eq("key ЁЛКА́", bd.key("ЁЛКА́"), "елка")
+        conn:close()
+        print(("dict_ref.json: %d buscas (fonte: %s)"):format(#ref.cases, ref.source))
+    end
+end
+
+-- -------------------------------------------------- main.lua com imitações do KOReader
+-- Confere a ligação com o ReaderDictionary sem o KOReader: resultado do Bukvar no topo, troca do "sem resultados",
+-- HTML devolvido antes de mostrar, lemas para os outros dicionários e o interruptor do menu.
+do
+    local ok, sqlite = pcall(require, "sqlite_ffi")
+    if ok then
+        local settings = {}
+        _G.G_reader_settings = {
+            nilOrTrue = function(_, k) return settings[k] == nil or settings[k] == true end,
+            saveSetting = function(_, k, v) settings[k] = v end,
+        }
+        local function extend(base, t)
+            t = t or {}
+            return setmetatable(t, { __index = base })
+        end
+        local WC = {}
+        WC.extend = extend
+        local stubs = {
+            datastorage = { getDataDir = function() return "spec/fakehome" end },
+            ["ui/widget/infomessage"] = { new = function(_, t) return t end },
+            ["ui/uimanager"] = { show = function() end },
+            ["ui/widget/container/widgetcontainer"] = WC,
+            ["libs/libkoreader-lfs"] = { attributes = function(p, what)
+                return (p == "spec/fakehome/bukvar/bukvar-dict.sqlite") and "file" or nil
+            end },
+            logger = { warn = function() end, dbg = function() end },
+            gettext = function(s) return s end,
+            ["ffi/util"] = { template = function(s, ...)
+                local args = { ... }
+                return (s:gsub("%%(%d)", function(i) return tostring(args[tonumber(i)]) end))
+            end },
+            ["lua-ljsqlite3/init"] = { open = function() return sqlite.open("spec/mini-dict.sqlite") end },
+            rapidjson = { decode = json.decode },
+        }
+        for name, mod in pairs(stubs) do package.loaded[name] = mod end
+
+        local Bukvar = require("main")
+        local menuOwner
+        local rd = {
+            startSdcv = function(_, word)
+                if word == "книги" then
+                    return { { dict = "Outro", word = "книга", definition = "livro (outro)" } }
+                end
+                return { { dict = "Not available", word = word, definition = "No results.", no_result = true } }
+            end,
+            showDict = function(_, word, results) return word, results end,
+        }
+        local registered
+        local plugin = setmetatable({
+            ui = {
+                menu = { registerToMainMenu = function(_, p) menuOwner = p end },
+                languagesupport = { registerPlugin = function(_, p) registered = p end },
+                dictionary = rd,
+            },
+        }, { __index = Bukvar })
+        plugin:init()
+        eq("main: menu registrado", menuOwner, plugin)
+        eq("main: suporte a idioma registrado", registered, plugin)
+
+        local res = rd:startSdcv("книги", nil, false)
+        eq("main: Bukvar no topo", res[1].dict, "Bukvar")
+        eq("main: outros dicionários depois", res[2] and res[2].dict, "Outro")
+        -- o ReaderDictionary tira as tags de resultados que não vêm de um .ifo HTML; showDict devolve o HTML
+        res[1].definition, res[1].is_html = "texto sem tags", false
+        local _, shown = rd:showDict("книги", res)
+        eq("main: HTML devolvido", shown[1].is_html, true)
+        eq("main: HTML com a tônica", shown[1].definition:find("кни́ги", 1, true) ~= nil, true)
+        eq("main: HTML com o sentido", shown[1].definition:find("livro", 1, true) ~= nil, true)
+
+        res = rd:startSdcv("стали", nil, false)
+        eq("main: troca o 'sem resultados'", #res, 1)
+        eq("main: troca o 'sem resultados' (dict)", res[1].dict, "Bukvar")
+
+        res = rd:startSdcv("hello", nil, false)
+        eq("main: palavra não russa fica como estava", res[1].no_result, true)
+        res = rd:startSdcv("фывапролд", nil, false)
+        eq("main: palavra fora do dicionário fica como estava", res[1].no_result, true)
+
+        local lemmas = plugin:onWordLookup({ text = "стали" })
+        eq("main: lemas para os outros dicionários", lemmas and table.concat(lemmas, ","), "стать,сталь")
+        eq("main: lema de palavra já no dicionário", plugin:onWordLookup({ text = "книга" }), nil)
+
+        local items = {}
+        plugin:addToMainMenu(items)
+        items.bukvar.sub_item_table[1].callback()
+        eq("main: desligado pelo menu", plugin:isEnabled(), false)
+        res = rd:startSdcv("стали", nil, false)
+        eq("main: desligado não mexe nos resultados", res[1].no_result, true)
+        items.bukvar.sub_item_table[1].callback()
+        eq("main: religado", plugin:isEnabled(), true)
+        eq("main: patch só uma vez", (function() plugin:patchDictionary(); return rd._bukvar_patched end)(), true)
+        print("main.lua: ligação com o ReaderDictionary (imitado)")
+    end
 end
 
 print(("%d verificações, %d falhas"):format(checks, failures))

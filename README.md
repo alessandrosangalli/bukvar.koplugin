@@ -4,9 +4,11 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado: em construção.** Prontos e testados: o agendador FSRS-6 (`bukvar_srs.lua`) e a mescla do
-> `bukvar.json` (`bukvar_merge.lua`), idênticos ao app. O `main.lua` ainda é um esqueleto (menu *Bukvar → Sobre*) e
-> não foi testado num KOReader.
+> **Estado: etapa 1 (consulta) pronta, ainda não testada num aparelho.** Ao tocar numa palavra russa, o popup do
+> dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica, a forma de dicionário, a gramática em
+> português e os sentidos (português, com o inglês ao lado). Os outros dicionários instalados também passam a achar
+> palavras flexionadas (o plugin lhes dá o lema). A busca é a mesma do app, conferida palavra a palavra em 607 casos.
+> Prontos para as próximas etapas: o agendador FSRS-6 e a mescla do `bukvar.json`, idênticos aos do app.
 
 ## Já dá para usar: o dicionário
 
@@ -25,8 +27,14 @@ e descompacte em `koreader/plugins/` (no Kindle, `/mnt/us/koreader/plugins/bukva
 git clone https://github.com/alessandrosangalli/bukvar.koplugin.git koreader/plugins/bukvar.koplugin
 ```
 
-Os dados ficam em `koreader/bukvar/`: `bukvar-dict.sqlite` (o dicionário completo, do Release `dicionario-v1` do app)
-e `bukvar.json` (palavras e flashcards, no [formato do app](https://github.com/alessandrosangalli/bukvar/blob/main/docs/DADOS.md)).
+Depois, o dicionário: baixe
+[`bukvar-dict.sqlite.gz`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v1/bukvar-dict.sqlite.gz)
+(38 MB), descompacte (fica com ~200 MB) e copie para `koreader/bukvar/bukvar-dict.sqlite` (no Kindle,
+`/mnt/us/koreader/bukvar/bukvar-dict.sqlite`). Reinicie o KOReader. O menu *Ferramentas → Bukvar → Sobre* diz se o
+dicionário foi achado, e *Mostrar o Bukvar no dicionário* liga e desliga a consulta.
+
+Nas próximas etapas, as palavras salvas ficarão em `koreader/bukvar/bukvar.json`, no
+[formato do app](https://github.com/alessandrosangalli/bukvar/blob/main/docs/DADOS.md).
 
 ## Plano
 
@@ -48,15 +56,20 @@ O agendador e a mescla são Lua puro e rodam fora do KOReader. Os testes compara
 - `spec/fsrs_ref.json`: os casos do py-fsrs que o app também usa (`src/lib/__fixtures__/fsrs_ref.json`);
 - `spec/ref_<fuso>.json`: ~800 respostas geradas do `srs.ts` do app (estado, datas, intervalos, memória, prévias
   dos botões), em São Paulo e em Berlim (horário de verão);
-- os casos do `merge.test.ts` do app.
+- os casos do `merge.test.ts` do app;
+- `spec/dict_ref.json`: 607 buscas feitas pelo `dict.ts` do app (formas, homógrafos, particípios, `ё`, acento,
+  maiúsculas, hífen, palavras inexistentes), com o que o painel do app mostra, e `spec/mini-dict.sqlite` com só as
+  linhas do dicionário que elas usam. A única diferença tolerada é de maiúsculas na tônica: o app mostra
+  `москва́` (os pedaços JSON dele perdem a maiúscula), o plugin mostra `Москва́`.
 
 ```sh
 spec/run.sh   # usa luajit ou lua; sem eles, o LuaJIT do pacote Python lupa (via uv)
 ```
 
-Quando o agendador do app mudar, regenere os casos no repositório do app (comando no topo de
-[`tools/gen_koreader_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_ref.mjs))
-e copie para `spec/`.
+Quando o agendador ou o dicionário do app mudarem, regenere os casos no repositório do app (comandos no topo de
+[`tools/gen_koreader_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_ref.mjs) e
+[`tools/gen_koreader_dict_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_dict_ref.mjs)).
+Os testes do dicionário usam o FFI do LuaJIT e a `libsqlite3` do sistema, no lugar do `lua-ljsqlite3` do KOReader.
 
 ## Lançar uma versão
 
