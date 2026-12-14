@@ -438,6 +438,213 @@ do
     print("bukvar_store: salvar, duplicata, apagar, arquivo, frase (igual ao app)")
 end
 
+-- ------------------------------------------------ Google Drive e sincronização (com um Google falso)
+-- O login por código, a renovação do token, o arquivo do app no Drive e a mesclagem nos dois sentidos.
+do
+    local GDrive = require("bukvar_gdrive")
+    local Sync = require("bukvar_sync")
+    local Store = require("bukvar_store")
+    local Queue = require("bukvar_queue")
+    local codec = { decode = json.decode, encode = json.encode }
+
+    local function parseQuery(url)
+        local q = {}
+        for k, v in (url:match("%?(.*)$") or ""):gmatch("([^&=]+)=([^&]*)") do
+            q[k] = v:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+        end
+        return q
+    end
+
+    -- o Google falso: guarda arquivos e responde como a API (só o que o plugin usa)
+    local G = { files = {}, nextId = 1, pending = 2, tokens = {}, refresh = { ["rt-1"] = true }, calls = {}, fail401 = 0 }
+    local function newToken()
+        local t = "at-" .. G.nextId
+        G.nextId = G.nextId + 1
+        G.tokens[t] = true
+        return t
+    end
+    local function http(req)
+        G.calls[#G.calls + 1] = req.method .. " " .. req.url:gsub("%?.*", "")
+        local url, body = req.url, req.body
+        if url == GDrive.DEVICE_URL then
+            local f = parseQuery("?" .. body)
+            if f.scope ~= GDrive.SCOPE or f.client_id ~= "cid" then return 400, '{"error":"invalid_scope"}' end
+            return 200, json.encode({ device_code = "dev-1", user_code = "ABCD-EFGH",
+                verification_url = "https://www.google.com/device", expires_in = 1800, interval = 5 })
+        elseif url == GDrive.TOKEN_URL then
+            local f = parseQuery("?" .. body)
+            if f.client_secret ~= "sec" then return 401, '{"error":"invalid_client"}' end
+            if f.grant_type == GDrive.GRANT_DEVICE then
+                if G.denied then return 403, '{"error":"access_denied"}' end
+                if G.pending > 0 then
+                    G.pending = G.pending - 1
+                    return 428, '{"error":"authorization_pending"}'
+                end
+                return 200, json.encode({ access_token = newToken(), expires_in = 3599, refresh_token = "rt-1" })
+            elseif f.grant_type == "refresh_token" then
+                if not G.refresh[f.refresh_token] then return 400, '{"error":"invalid_grant"}' end
+                return 200, json.encode({ access_token = newToken(), expires_in = 3599 })
+            end
+            return 400, '{"error":"unsupported_grant_type"}'
+        end
+        local tok = (req.headers and req.headers.Authorization or ""):match("^Bearer (.+)$")
+        if not tok or not G.tokens[tok] then return 401, '{"error":{"code":401}}' end
+        if G.fail401 > 0 then
+            G.fail401 = G.fail401 - 1
+            G.tokens[tok] = nil
+            return 401, '{"error":{"code":401}}'
+        end
+        if url:find(GDrive.FILES .. "?", 1, true) == 1 and req.method == "GET" then
+            local q = parseQuery(url).q
+            local out = {}
+            for id, f in pairs(G.files) do
+                local folder = f.mimeType == "application/vnd.google-apps.folder"
+                local wantsFolder = q:find("mimeType='application/vnd.google-apps.folder'", 1, true) ~= nil
+                local name = q:match("name='([^']+)'")
+                if not f.trashed and f.app == "bukvar-app" and q:find("value='bukvar-app'", 1, true)
+                    and folder == wantsFolder and (not name or f.name == name) then
+                    out[#out + 1] = { id = id, name = f.name }
+                end
+            end
+            return 200, json.encode({ files = out })
+        elseif url:find(GDrive.FILES .. "?fields=id", 1, true) == 1 and req.method == "POST" then
+            local m = json.decode(body)
+            local id = "folder-" .. G.nextId
+            G.nextId = G.nextId + 1
+            G.files[id] = { name = m.name, mimeType = m.mimeType, app = m.appProperties.app }
+            return 200, json.encode({ id = id })
+        elseif url:find(GDrive.UPLOAD .. "?uploadType=multipart", 1, true) == 1 then
+            local boundary = req.headers["Content-Type"]:match("boundary=(.+)$")
+            local parts = {}
+            local delim, i = "--" .. boundary, 1
+            while true do
+                local a, b = body:find(delim, i, true)
+                if not a then break end
+                if i > 1 then parts[#parts + 1] = body:sub(i, a - 3) end -- sem o \r\n antes do delimitador
+                i = b + 3 -- pula o \r\n depois
+            end
+            local meta = json.decode(parts[1]:match("\r\n\r\n(.*)$"))
+            local content = parts[2]:match("\r\n\r\n(.*)$")
+            local id = "file-" .. G.nextId
+            G.nextId = G.nextId + 1
+            G.files[id] = { name = meta.name, mimeType = meta.mimeType, app = meta.appProperties.app,
+                parent = meta.parents[1] or meta.parents["1"], content = content }
+            return 200, json.encode({ id = id })
+        end
+        local id = url:match("/files/([^?/]+)%?")
+        local f = id and G.files[id]
+        if not f or f.trashed then return 404, '{"error":{"code":404}}' end
+        if req.method == "GET" and url:find("alt=media", 1, true) then return 200, f.content end
+        if req.method == "PATCH" and url:find("uploadType=media", 1, true) then
+            f.content = body
+            return 200, json.encode({ id = id })
+        end
+        return 400, "{}"
+    end
+
+    local clock = 1781100000000
+    local saved = 0
+    local state = {}
+    local function newDrive()
+        return GDrive.new{ http = http, decode = json.decode, encode = json.encode, clientId = "cid",
+            clientSecret = "sec", state = state, now = function() return clock end,
+            save = function() saved = saved + 1 end }
+    end
+    local drive = newDrive()
+
+    -- login por código
+    eq("drive: sem login", drive:signedIn(), false)
+    local dev = drive:startLogin()
+    eq("drive: código para digitar", dev and dev.user_code, "ABCD-EFGH")
+    eq("drive: intervalo", dev and dev.interval, 5)
+    eq("drive: esperando 1", drive:pollLogin(dev.device_code), "wait")
+    eq("drive: esperando 2", drive:pollLogin(dev.device_code), "wait")
+    eq("drive: entrou", drive:pollLogin(dev.device_code), "ok")
+    eq("drive: refresh token guardado", state.refresh_token, "rt-1")
+    eq("drive: estado gravado", saved > 0, true)
+    G.denied = true
+    local r, e = newDrive():pollLogin("dev-2")
+    eq("drive: recusado", e, "denied")
+    G.denied = nil
+
+    -- primeira sincronização: cria a pasta e o arquivo do app, com o que há no Kindle
+    local kindle = Store.emptyData()
+    local idK = Store.saveWord(kindle, { lemma = "книга", form = "книги", meaning = "livro", sentence = "Мы читали книги." },
+        clock, function() return "wk1" end)
+    local merged, info = Sync.run(drive, kindle, codec, clock)
+    eq("sync: primeira vez envia", info and info.pushed, true)
+    eq("sync: primeira vez não muda o Kindle", info and info.localChanged, false)
+    local nFolders, nFiles, file = 0, 0, nil
+    for _, f in pairs(G.files) do
+        if f.mimeType == "application/vnd.google-apps.folder" then nFolders = nFolders + 1
+        else nFiles = nFiles + 1; file = f end
+    end
+    eq("sync: uma pasta Bukvar", nFolders, 1)
+    eq("sync: um bukvar.json", nFiles, 1)
+    eq("sync: nome e marca do app", file.name .. " " .. file.app, "bukvar.json bukvar-app")
+    eq("sync: dentro da pasta", file.parent, state.folder_id)
+    eq("sync: conteúdo é o do Kindle", json.decode(file.content).words.wk1.lemma, "книга")
+
+    -- nada mudou: não envia de novo
+    merged, info = Sync.run(drive, merged, codec, clock)
+    eq("sync: sem mudanças não envia", info.pushed, false)
+
+    -- o celular revisa a palavra e salva outra; o Kindle salva uma terceira no mesmo dia
+    local phone = Store.normalize(json.decode(file.content))
+    clock = clock + 60000
+    Queue.answer(phone, "wk1", 3, clock, function() return "rv1" end)
+    Store.saveWord(phone, { lemma = "дом", form = "дом", meaning = "casa" }, clock, function() return "wp1" end)
+    file.content = json.encode(phone)
+    clock = clock + 60000
+    Store.saveWord(merged, { lemma = "кот", form = "кот", meaning = "gato" }, clock, function() return "wk2" end)
+    local before = merged
+    merged, info = Sync.run(drive, merged, codec, clock)
+    eq("sync: trouxe a palavra do celular", merged.words.wp1 and merged.words.wp1.lemma, "дом")
+    eq("sync: trouxe a revisão do celular", merged.words.wk1.srs.state, "learning")
+    eq("sync: manteve a palavra do Kindle", merged.words.wk2 and merged.words.wk2.lemma, "кот")
+    eq("sync: contou o que chegou", info.newWords .. "/" .. info.newReviews, "1/1")
+    eq("sync: Kindle mudou", info.localChanged, true)
+    eq("sync: enviou a mescla", info.pushed, true)
+    local remote = json.decode(file.content)
+    eq("sync: Drive tem as três", (remote.words.wk1 and 1 or 0) + (remote.words.wk2 and 1 or 0) + (remote.words.wp1 and 1 or 0), 3)
+    eq("sync: Drive tem a revisão", remote.reviews.rv1 and remote.reviews.rv1.grade, 3)
+    eq("sync: dados antigos intactos", before.words.wp1, nil)
+
+    -- token vencido: renova pelo refresh token
+    clock = clock + 2 * 3600 * 1000
+    local oldTok = state.access_token
+    merged, info = Sync.run(drive, merged, codec, clock)
+    eq("drive: renovou o token", state.access_token ~= oldTok and state.access_token ~= nil, true)
+    -- 401 no meio (token revogado no servidor): renova e tenta de novo
+    G.fail401 = 1
+    merged, info = Sync.run(drive, merged, codec, clock)
+    eq("drive: 401 renova e segue", info ~= nil and type(info) == "table", true)
+
+    -- arquivo apagado no Drive: cria de novo
+    local fileId = state.file_id
+    G.files[fileId].trashed = true
+    merged, info = Sync.run(drive, merged, codec, clock)
+    eq("sync: recriou o arquivo", state.file_id ~= fileId and G.files[state.file_id] ~= nil, true)
+    eq("sync: arquivo novo com tudo", json.decode(G.files[state.file_id].content).words.wk2 ~= nil, true)
+
+    -- JSON estragado no Drive: não sobrescreve
+    G.files[state.file_id].content = "{ estragado"
+    local m2, err2 = Sync.run(drive, merged, codec, clock)
+    eq("sync: Drive estragado não é sobrescrito", m2 == nil and G.files[state.file_id].content, "{ estragado")
+    eq("sync: erro explica", err2 and err2:find("JSON", 1, true) ~= nil, true)
+    G.files[state.file_id].content = json.encode(merged)
+
+    -- login revogado: pede para entrar de novo
+    G.refresh["rt-1"] = nil
+    state.access_token = nil
+    local m3, err3 = Sync.run(drive, merged, codec, clock)
+    eq("drive: revogado pede login", m3 == nil and err3, GDrive.AUTH)
+    eq("drive: esqueceu o refresh token", state.refresh_token, nil)
+
+    eq("drive: urlencode", GDrive.urlencode("a b='c'"), "a%20b%3D%27c%27")
+    print("bukvar_gdrive / bukvar_sync: login por código, Drive, mesclagem nos dois sentidos")
+end
+
 -- -------------------------------------------------- main.lua com imitações do KOReader
 -- Confere a ligação com o ReaderDictionary sem o KOReader: resultado do Bukvar no topo, troca do "sem resultados",
 -- HTML devolvido antes de mostrar, lemas para os outros dicionários e o interruptor do menu.
@@ -467,6 +674,7 @@ do
             logger = { warn = function() end, dbg = function() end },
             gettext = function(s) return s end,
             ["ui/widget/confirmbox"] = { new = function(_, t) return t end },
+            ["ui/widget/notification"] = { new = function(_, t) return t end },
             ["ui/network/manager"] = { isWifiOn = function() return false end, isConnected = function() return false end,
                 runWhenOnline = function(_, f) f() end },
             util = { makePath = function() end, diskUsage = function() return {} end },
@@ -555,11 +763,17 @@ do
         plugin:addToMainMenu(items)
         local sub = items.bukvar.sub_item_table_func()
         eq("main: menu começa pela revisão", sub[1].text_func ~= nil and sub[2].text_func ~= nil, true)
-        sub[4].callback()
+        local toggle
+        for _, it in ipairs(sub) do if it.text == "Mostrar o Bukvar no dicionário" then toggle = it end end
+        local driveItem
+        for _, it in ipairs(sub) do if it.text and it.text:find("Google Drive", 1, true) then driveItem = it end end
+        eq("main: menu do Google Drive", driveItem ~= nil, true)
+        eq("main: sem cliente OAuth, avisa", driveItem.sub_item_table_func()[1].enabled, false)
+        toggle.callback()
         eq("main: desligado pelo menu", plugin:isEnabled(), false)
         res = rd:startSdcv("стали", nil, false)
         eq("main: desligado não mexe nos resultados", res[1].no_result, true)
-        sub[4].callback()
+        toggle.callback()
         eq("main: religado", plugin:isEnabled(), true)
         eq("main: patch só uma vez", (function() plugin:patchDictionary(); return rd._bukvar_patched end)(), true)
         print("main.lua: ligação com o ReaderDictionary (imitado)")

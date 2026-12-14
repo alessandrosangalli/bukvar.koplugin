@@ -235,6 +235,7 @@ function ReviewScreen:grade(g)
     if not self.card or not self.shown then return end
     Queue.answer(self.data, self.card.id, g, nowMs(), Store.uid)
     self:save()
+    self.changed = true
     self.shown = false
     self:refresh()
 end
@@ -243,6 +244,7 @@ function ReviewScreen:undo()
     local Notification = require("ui/widget/notification")
     if Queue.undo(self.data, nowMs()) then
         self:save()
+        self.changed = true
         self.shown = false
         self:refresh()
         UIManager:show(Notification:new{ text = _("Resposta desfeita") })
@@ -253,6 +255,10 @@ end
 
 function ReviewScreen:onClose()
     UIManager:close(self, "full")
+    -- as respostas vão para o Drive (com o Wi-Fi já ligado)
+    if self.changed and self.plugin.autoSync then
+        UIManager:nextTick(function() self.plugin:autoSync() end)
+    end
     return true
 end
 
@@ -264,8 +270,10 @@ return function(Bukvar)
     Bukvar.ReviewScreen = ReviewScreen
     Bukvar.cardIpa = cardIpa
 
+    --- Abre a revisão; com o Drive conectado e o Wi-Fi ligado, sincroniza antes (traz as revisões do celular).
     function Bukvar:showReview()
-        local screen = ReviewScreen:new{ plugin = Bukvar }
+        if self.autoSync then self:autoSync() end
+        local screen = ReviewScreen:new{ plugin = self }
         UIManager:show(screen)
         return screen
     end

@@ -4,8 +4,8 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado:** consulta, palavras salvas, revisão dos flashcards e atualização automática, testadas no KOReader
-> 2026.07.1 do PC; falta testar num Kindle.
+> **Estado:** consulta, palavras salvas, revisão dos flashcards, sincronização com o Google Drive e atualização
+> automática, testadas no KOReader 2026.07.1 do PC (o Drive, contra um Google falso); falta testar num Kindle.
 >
 > - Ao tocar numa palavra russa, o popup do dicionário mostra primeiro o Bukvar: a palavra com a tônica e a
 >   pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
@@ -14,8 +14,11 @@ revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android),
 > - **Bukvar → Revisar flashcards**: uma tela por cartão (a palavra e a frase; depois o significado), os quatro
 >   botões com o tempo de cada um e *Desfazer*, com o mesmo agendador FSRS-6 do app. Dá para ligar a um gesto
 >   (ação *Bukvar: revisar flashcards*).
-> - O baralho do Kindle é independente do celular (sem sincronização). Se precisar, copie o `bukvar.json` pelo USB
->   e importe no app (*Ajustes*); ele mescla sem apagar nada e traduz as frases sozinho.
+> - **Bukvar → Google Drive**: entre uma vez com um código (abra google.com/device no celular e digite o código
+>   que o Kindle mostra). Daí em diante o Kindle e o app usam o mesmo `bukvar.json` do Drive, mesclado registro a
+>   registro: salve palavras lendo no Kindle e revise no celular (ou nos dois). Com o Wi-Fi ligado, sincroniza
+>   sozinho ao abrir e fechar a revisão e ao fechar um livro em que salvou palavras; no menu, *Sincronizar agora*.
+>   O app traduz no celular as frases das palavras que vieram do Kindle.
 
 ## Já dá para usar: o dicionário
 
@@ -68,7 +71,7 @@ Em resumo:
 2. **Salvar palavras** com a frase em volta no `bukvar.json` (botão no popup e no menu de destaque).
 3. **Revisar** os flashcards no e-reader, com o agendador daqui.
 4. **Sincronizar** com o Google Drive pelo fluxo de login de dispositivos (código digitado no celular), usando a mesma
-   mescla registro a registro do app.
+   mescla registro a registro do app. Feito: `bukvar_gdrive.lua`, `bukvar_sync.lua`, `bukvar_driveui.lua`.
 
 ## Testes
 
@@ -107,6 +110,11 @@ mostra a resposta, responde, desfaz e responde até a fila esvaziar, com prints 
 40 baralhos aleatórios (cartões novos, em aprendizado, em revisão e de antes do FSRS), com contagens, próximo cartão,
 memória, prévia dos botões e 258 respostas.
 
+`spec/e2e-drive.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite` testa a sincronização contra um
+Google falso local (`spec/fake_google.py`): entra com o código, salva uma palavra e sincroniza, recebe uma palavra
+"do celular" ao abrir a revisão e confere que a resposta foi para o Drive. A parte pura (login, renovação do token,
+arquivo apagado ou estragado no Drive, mescla nos dois sentidos) está em `spec/run.lua`.
+
 `spec/e2e-update.sh ~/koreader-teste/lib/koreader` testa o atualizador do mesmo jeito, com a internet: instala o
 plugin fingindo ser a versão 0.0.1 e sem dicionário, aceita os diálogos e confere que ele se atualizou para o Release
 mais recente, baixou o dicionário e que a busca funciona.
@@ -115,6 +123,24 @@ Quando o agendador ou o dicionário do app mudarem, regenere os casos no reposit
 [`tools/gen_koreader_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_ref.mjs) e
 [`tools/gen_koreader_dict_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_dict_ref.mjs)).
 Os testes do dicionário usam o FFI do LuaJIT e a `libsqlite3` do sistema, no lugar do `lua-ljsqlite3` do KOReader.
+
+## Login do Google Drive (para quem mantém o plugin)
+
+O plugin usa o fluxo de login de *TVs e dispositivos de entrada limitada* do Google, com o escopo `drive.file`.
+O cliente OAuth precisa ser do **mesmo projeto do Google Cloud** do app (o `drive.file` vale por projeto: só assim o
+plugin enxerga o `bukvar.json` que o app criou):
+
+1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), no projeto do app: *Criar
+   credenciais → ID do cliente OAuth → TVs e dispositivos de entrada limitada*.
+2. A tela de consentimento precisa estar **Em produção**: em *Teste*, o Google invalida o login a cada 7 dias.
+   O `drive.file` não é um escopo sensível, então publicar não exige verificação.
+3. Guarde o ID e o segredo como *secrets* do repositório (`BUKVAR_GOOGLE_CLIENT_ID` e
+   `BUKVAR_GOOGLE_CLIENT_SECRET`); o `release.yml` gera `bukvar_google.lua` com eles dentro do zip. Num app
+   instalado o segredo não é secreto de verdade (o Google sabe disso), mas fora do repositório ele não dispara os
+   alertas de segredo vazado.
+
+Sem isso, o menu avisa que a versão não tem o login configurado. Para testar com outro cliente, ponha o JSON baixado
+do Google Cloud em `koreader/bukvar/google.json`. Os tokens ficam em `koreader/bukvar/drive.json`.
 
 ## Lançar uma versão
 

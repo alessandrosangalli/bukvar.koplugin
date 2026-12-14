@@ -17,11 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Monta bukvar.koplugin.zip (só o plugin)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.BUKVAR_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.BUKVAR_GOOGLE_CLIENT_SECRET }}
         run: |
           mkdir -p out/bukvar.koplugin
           cp *.lua README.md LICENSE out/bukvar.koplugin/
           sed -i "s/version = \"dev\"/version = \"${GITHUB_REF_NAME#v}\"/" out/bukvar.koplugin/_meta.lua
           grep -q "version = \"${GITHUB_REF_NAME#v}\"" out/bukvar.koplugin/_meta.lua
+          # login do Google Drive (cliente OAuth "TV e entrada limitada"; num app instalado o "segredo" não é secreto,
+          # mas fica fora do repositório para não disparar os alertas de segredo vazado)
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then
+            printf 'return { client_id = "%s", client_secret = "%s" }\n' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" \
+              > out/bukvar.koplugin/bukvar_google.lua
+          fi
           cd out && zip -r ../bukvar.koplugin.zip bukvar.koplugin
       - name: Publica o Release
         env:

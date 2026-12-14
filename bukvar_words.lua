@@ -45,7 +45,14 @@ return function(Bukvar)
     --- Lê, muda e grava o bukvar.json. Devolve o que `change` devolver, ou nil e o erro.
     function Bukvar.updateData(change)
         require("util").makePath(Bukvar.dataDir())
-        return Store.update(Bukvar.dataPath(), codec(), change)
+        local changed = false
+        local a, b = Store.update(Bukvar.dataPath(), codec(), function(d)
+            changed = true
+            return change(d)
+        end)
+        -- gravou (o erro de gravação volta como nil e mensagem): vai para o Drive na próxima sincronização
+        if changed and not (a == nil and type(b) == "string") and Bukvar.markDirty then Bukvar.markDirty() end
+        return a, b
     end
 
     -- --------------------------------------------------------- botão no popup

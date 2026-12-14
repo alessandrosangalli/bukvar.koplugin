@@ -89,6 +89,7 @@ end
 require("bukvar_updater")(Bukvar)
 require("bukvar_words")(Bukvar)
 require("bukvar_review")(Bukvar)
+require("bukvar_driveui")(Bukvar)
 
 function Bukvar:isEnabled()
     return G_reader_settings:nilOrTrue(SETTING_ENABLED)
@@ -226,6 +227,7 @@ function Bukvar:addToMainMenu(menu_items)
             self:reviewMenuItems()[1],
             self:savedWordsMenuItem(),
             self:reviewMenuItems()[2],
+            self:driveMenuItem(),
             {
                 text = _("Mostrar o Bukvar no dicionário"),
                 checked_func = function() return self:isEnabled() end,
