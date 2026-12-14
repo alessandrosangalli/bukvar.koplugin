@@ -293,6 +293,7 @@ end
 M.esc = esc
 
 M.CSS = [[
+div, li, ol { text-align: left; }
 .head { font-size: 1.4em; font-weight: bold; }
 .lemma { margin-top: 0.1em; }
 .chips { margin-top: 0.3em; }

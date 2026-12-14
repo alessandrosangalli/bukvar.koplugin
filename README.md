@@ -4,7 +4,7 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado: etapa 1 (consulta) pronta, ainda não testada num aparelho.** Ao tocar numa palavra russa, o popup do
+> **Estado: etapa 1 (consulta) pronta, testada no KOReader 2026.07.1 do PC; falta testar num Kindle.** Ao tocar numa palavra russa, o popup do
 > dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica, a forma de dicionário, a gramática em
 > português e os sentidos (português, com o inglês ao lado). Os outros dicionários instalados também passam a achar
 > palavras flexionadas (o plugin lhes dá o lema). A busca é a mesma do app, conferida palavra a palavra em 607 casos.
@@ -64,6 +64,14 @@ O agendador e a mescla são Lua puro e rodam fora do KOReader. Os testes compara
 
 ```sh
 spec/run.sh   # usa luajit ou lua; sem eles, o LuaJIT do pacote Python lupa (via uv)
+```
+
+**De ponta a ponta, num KOReader de verdade** (Linux, sem abrir janela): `spec/e2e.sh` instala o plugin num
+KOReader temporário, toca em seis palavras russas de `spec/e2e/teste.html` pelo caminho normal do dicionário e grava
+os resultados e um print de cada popup.
+
+```sh
+spec/e2e.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite   # pasta do koreader-linux-x86_64-*.tar.xz
 ```
 
 Quando o agendador ou o dicionário do app mudarem, regenere os casos no repositório do app (comandos no topo de
