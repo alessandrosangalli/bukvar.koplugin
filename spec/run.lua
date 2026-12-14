@@ -11,6 +11,7 @@
 package.path = "./?.lua;./spec/?.lua;" .. package.path
 local json = require("json")
 local srs = require("bukvar_srs")
+local Store = require("bukvar_store")
 local Srs = srs
 
 local tz = os.getenv("TZ")
@@ -159,6 +160,67 @@ do
     eq("nada novo", mg.sameContent(mg.merge(a, data({ word("a", 1) }, 9)), a), true)
     eq("algo novo", mg.sameContent(mg.merge(a, data({ word("b", 1) })), a), false)
     print("bukvar_merge: casos do merge.test.ts")
+end
+
+-- -------------------------------------------------- fila de flashcards (queue.ts e answer/undo do app)
+do
+    local Q = require("bukvar_queue")
+    if tz == "America/Sao_Paulo" then
+        local ref = json.read("spec/queue_ref.json")
+        local nsnap, nans = 0, 0
+        for di, deck in ipairs(ref.decks) do
+            local d = deck.data
+            for _, t in ipairs({ "books", "words", "mine", "reviews" }) do d[t] = d[t] or {} end
+            for si, sn in ipairs(deck.snaps) do
+                nsnap = nsnap + 1
+                local where = ("fila #%d momento %d"):format(di, si)
+                local r = Q.nextCard(d, sn.now)
+                for _, k in ipairs({ "new", "learn", "review", "doneToday", "newTotal" }) do
+                    eq(where .. " counts." .. k, r.counts[k], sn.counts[k])
+                end
+                eq(where .. " próximo cartão", r.card and r.card.id, sn.card)
+                eq(where .. " nextDue", r.nextDue, sn.nextDue)
+                for id, exp in pairs(sn.cards) do
+                    local m = Q.withMemory(d, d.words[id], sn.now)
+                    close(where .. " " .. id .. " s", m.s, exp.s)
+                    close(where .. " " .. id .. " d", m.d, exp.d)
+                    eq(where .. " " .. id .. " last", m.last, exp.last)
+                    local p = Q.preview(d, d.words[id], sn.now)
+                    for g = 1, 4 do eq(where .. " " .. id .. " prévia " .. g, p[g], exp.preview[tostring(g)]) end
+                end
+            end
+            for ai, a in ipairs(deck.answers) do
+                nans = nans + 1
+                local where = ("fila #%d resposta %d"):format(di, ai)
+                eq(where .. " cartão", Q.nextCard(d, a.now).card.id, a.card)
+                local rv = a.r
+                Q.answer(d, a.card, a.grade, a.now, function() return ("a%d_%d"):format(di - 1, ai - 1) end,
+                    function() return rv end)
+                local got, exp = d.words[a.card].srs, a.srs
+                for _, k in ipairs({ "state", "due", "ivl", "step", "reps", "lapses", "last", "ease" }) do
+                    eq(where .. " " .. k, got[k], exp[k])
+                end
+                close(where .. " s", got.s, exp.s)
+                close(where .. " d", got.d, exp.d)
+            end
+        end
+        print(("queue_ref.json: %d momentos, %d respostas"):format(nsnap, nans))
+    end
+
+    -- desfazer
+    local d = Store.emptyData()
+    d.words.a = { id = "a", lemma = "a", form = "a", created = 1, srs = Srs.newSrs(), updated = 1 }
+    local t0 = 1781089200000
+    Q.answer(d, "a", 3, t0, function() return "r1" end, function() return 0.5 end)
+    eq("responder: aprendendo", d.words.a.srs.state, "learning")
+    eq("responder: guarda a resposta", d.reviews.r1.wasNew, true)
+    eq("responder: conta no dia", Q.counts(d, t0).doneToday, 1)
+    eq("desfazer", Q.undo(d, t0 + 1000), true)
+    eq("desfazer: volta a nova", d.words.a.srs.state, "new")
+    eq("desfazer: resposta apagada", d.reviews.r1.deleted, true)
+    eq("desfazer: não conta mais", Q.counts(d, t0).doneToday, 0)
+    eq("desfazer sem respostas", Q.undo(d, t0 + 2000), false)
+    print("bukvar_queue: fila igual à do app, responder e desfazer")
 end
 
 -- -------------------------------------------------- atualizador (lógica pura)
@@ -415,6 +477,21 @@ do
             ["lua-ljsqlite3/init"] = { open = function() return sqlite.open("spec/mini-dict.sqlite") end },
             rapidjson = { decode = json.decode },
         }
+        -- widgets da tela de revisão: só precisam existir para o main.lua carregar
+        local function widgetStub()
+            local W = {}
+            W.extend = extend
+            W.new = function(_, t) return setmetatable(t or {}, { __index = W }) end
+            return W
+        end
+        for _, name in ipairs({ "ffi/blitbuffer", "ui/widget/buttontable", "ui/widget/container/framecontainer",
+            "ui/geometry", "ui/widget/container/inputcontainer", "ui/widget/scrollhtmlwidget", "ui/size",
+            "ui/widget/titlebar", "ui/widget/verticalgroup" }) do
+            stubs[name] = widgetStub()
+        end
+        stubs.device = { screen = { getWidth = function() return 600 end, getHeight = function() return 800 end,
+            scaleBySize = function(_, x) return x end } }
+        stubs.dispatcher = { registerAction = function() end }
         for name, mod in pairs(stubs) do package.loaded[name] = mod end
 
         local Bukvar = require("main")
@@ -477,12 +554,12 @@ do
         local items = {}
         plugin:addToMainMenu(items)
         local sub = items.bukvar.sub_item_table_func()
-        eq("main: menu começa pelas palavras salvas", sub[1].text_func ~= nil, true)
-        sub[2].callback()
+        eq("main: menu começa pela revisão", sub[1].text_func ~= nil and sub[2].text_func ~= nil, true)
+        sub[4].callback()
         eq("main: desligado pelo menu", plugin:isEnabled(), false)
         res = rd:startSdcv("стали", nil, false)
         eq("main: desligado não mexe nos resultados", res[1].no_result, true)
-        sub[2].callback()
+        sub[4].callback()
         eq("main: religado", plugin:isEnabled(), true)
         eq("main: patch só uma vez", (function() plugin:patchDictionary(); return rd._bukvar_patched end)(), true)
         print("main.lua: ligação com o ReaderDictionary (imitado)")

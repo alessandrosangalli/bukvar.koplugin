@@ -31,6 +31,8 @@ local function nowMs()
 end
 
 return function(Bukvar)
+    Bukvar.codec = codec
+
     function Bukvar.dataPath()
         return Bukvar.dataDir() .. "/bukvar.json"
     end

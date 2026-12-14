@@ -4,13 +4,18 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado:** consulta (etapa 1), palavras salvas (etapa 2) e atualização automática, testadas no KOReader
-> 2026.07.1 do PC; falta testar num Kindle. Ao tocar numa palavra russa, o popup do dicionário mostra primeiro o
-> Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
-> O botão **★ Salvar no Bukvar** guarda a palavra como flashcard (lema, tônica, significado, a frase do livro e a
-> página) no `koreader/bukvar/bukvar.json`, no mesmo formato do app; *Bukvar → Palavras salvas* lista e apaga.
-> Próximo passo: a revisão dos flashcards no próprio Kindle (etapa 3). Não há sincronização com o celular: o
-> baralho do Kindle é independente (se precisar, copie o `bukvar.json` pelo USB e importe no app, em *Ajustes*).
+> **Estado:** consulta, palavras salvas, revisão dos flashcards e atualização automática, testadas no KOReader
+> 2026.07.1 do PC; falta testar num Kindle.
+>
+> - Ao tocar numa palavra russa, o popup do dicionário mostra primeiro o Bukvar: a palavra com a tônica e a
+>   pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
+> - **★ Salvar no Bukvar** guarda a palavra como flashcard (lema, tônica, significado, a frase do livro e a página)
+>   no `koreader/bukvar/bukvar.json`, no mesmo formato do app.
+> - **Bukvar → Revisar flashcards**: uma tela por cartão (a palavra e a frase; depois o significado), os quatro
+>   botões com o tempo de cada um e *Desfazer*, com o mesmo agendador FSRS-6 do app. Dá para ligar a um gesto
+>   (ação *Bukvar: revisar flashcards*).
+> - O baralho do Kindle é independente do celular (sem sincronização). Se precisar, copie o `bukvar.json` pelo USB
+>   e importe no app (*Ajustes*); ele mescla sem apagar nada e traduz as frases sozinho.
 
 ## Já dá para usar: o dicionário
 
@@ -34,7 +39,9 @@ aceitar o download do dicionário.
 
 No menu *Ferramentas → Bukvar*:
 
+- *Revisar flashcards (N para agora)* abre a revisão;
 - *Palavras salvas (N)* lista as palavras (toque numa para ver a frase ou apagar);
+- *Palavras novas por dia* (padrão 20, como no app);
 - *Mostrar o Bukvar no dicionário* liga e desliga a consulta;
 - *Atualizações → Procurar atualização agora* (liga o Wi-Fi se precisar), *Procurar atualizações sozinho* (liga e
   desliga a checagem diária) e *Baixar o dicionário de novo*;
@@ -92,6 +99,13 @@ spec/e2e.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite   # pasta
 palavras do texto, aperta *★ Salvar no Bukvar* e confere o `bukvar.json` (frase, página, sem duplicata). O arquivo que
 os testes gravam (`spec/koreader_bukvar.json`) também é testado no app (`src/lib/koreader.test.ts`), pelo leitor de
 dados e pela mescla do próprio app.
+
+`spec/e2e-review.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite` salva três palavras, abre a revisão,
+mostra a resposta, responde, desfaz e responde até a fila esvaziar, com prints de cada tela. A fila em si
+(`bukvar_queue.lua`) é comparada com a do app em `spec/queue_ref.json`, gerado por
+[`tools/gen_koreader_queue_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_queue_ref.mjs):
+40 baralhos aleatórios (cartões novos, em aprendizado, em revisão e de antes do FSRS), com contagens, próximo cartão,
+memória, prévia dos botões e 258 respostas.
 
 `spec/e2e-update.sh ~/koreader-teste/lib/koreader` testa o atualizador do mesmo jeito, com a internet: instala o
 plugin fingindo ser a versão 0.0.1 e sem dicionário, aceita os diálogos e confere que ele se atualizou para o Release

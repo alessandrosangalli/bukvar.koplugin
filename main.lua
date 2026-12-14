@@ -88,6 +88,7 @@ end
 
 require("bukvar_updater")(Bukvar)
 require("bukvar_words")(Bukvar)
+require("bukvar_review")(Bukvar)
 
 function Bukvar:isEnabled()
     return G_reader_settings:nilOrTrue(SETTING_ENABLED)
@@ -100,7 +101,22 @@ function Bukvar:init()
     end
     self:patchDictionary()
     self:registerSaveButton()
+    self:onDispatcherRegisterActions()
     self:scheduleAutoCheck()
+end
+
+--- Ação para gestos e atalhos: "Bukvar: revisar flashcards".
+function Bukvar:onDispatcherRegisterActions()
+    local ok, Dispatcher = pcall(require, "dispatcher")
+    if not ok then return end
+    Dispatcher:registerAction("bukvar_review", {
+        category = "none", event = "BukvarReview", title = _("Bukvar: revisar flashcards"), general = true,
+    })
+end
+
+function Bukvar:onBukvarReview()
+    self:showReview()
+    return true
 end
 
 -- ------------------------------------------------------------ consulta
@@ -207,7 +223,9 @@ function Bukvar:addToMainMenu(menu_items)
         text = _("Bukvar"),
         sorting_hint = "more_tools",
         sub_item_table_func = function() return {
+            self:reviewMenuItems()[1],
             self:savedWordsMenuItem(),
+            self:reviewMenuItems()[2],
             {
                 text = _("Mostrar o Bukvar no dicionário"),
                 checked_func = function() return self:isEnabled() end,
