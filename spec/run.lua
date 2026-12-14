@@ -432,10 +432,40 @@ do
             function() return "k0ead0000002" end)
         Store.saveWord(sample, { lemma = "замок", form = "замке" }, 1797000002000, function() return "k0ead0000003" end)
         Store.deleteWord(sample, "k0ead0000003", 1797000003000)
+        -- cartão de frase (sem tradução: o celular traduz)
+        local sid, sdup = Store.saveSentence(sample, "  Мы стали читать\n книги о старом замке. ", nil, 3, nil,
+            1797000004000, function() return "k0ead0000004" end)
+        eq("frase: id", sid, "k0ead0000004")
+        eq("frase: nova", sdup, false)
+        eq("frase: texto limpo", sample.words[sid].lemma, "Мы стали читать книги о старом замке.")
+        eq("frase: tipo", sample.words[sid].kind, "sentence")
+        eq("frase: frase = lemma", sample.words[sid].sentence, sample.words[sid].lemma)
+        local _, again = Store.saveSentence(sample, "Мы стали читать книги о старом замке.", "x", 3, nil, 1797000005000)
+        eq("frase: não duplica", again, true)
         Store.save("spec/koreader_bukvar.json", sample, codec)
         conn:close()
     end
     print("bukvar_store: salvar, duplicata, apagar, arquivo, frase (igual ao app)")
+end
+
+-- ------------------------------------------------ frases: tônica e IPA iguais às do app (dict_ref.json, sentences)
+do
+    local ok, sqlite = pcall(require, "sqlite_ffi")
+    local ref = json.read("spec/dict_ref.json")
+    if ok and ref.sentences then
+        local D = require("bukvar_dict")
+        local d = D.new(sqlite.open("spec/mini-dict.sqlite"), json.decode)
+        for _, c in ipairs(ref.sentences) do
+            local r = d:stressSentence(c.input)
+            eq("frase: tônica de " .. c.input, r.stressed, c.stressed)
+            eq("frase: IPA de " .. c.input, r.ipa, c.ipa)
+        end
+        eq("frase: withCase ё", D.withCase("ещё", "еще́"), "ещё")
+        eq("frase: withCase maiúscula", D.withCase("КНИГИ", "кни́ги"), "КНИ́ГИ")
+        eq("frase: withCase uma sílaba", D.withCase("что", "что́"), "что")
+        eq("frase: withCase letras diferentes", D.withCase("книгу", "кни́ги"), "книгу")
+        print(("frases: %d iguais às do app"):format(#ref.sentences))
+    end
 end
 
 -- ------------------------------------------------ traduções sem repetição (dedupePt, como o dict.ts do app)

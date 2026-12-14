@@ -11,6 +11,9 @@ revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android),
 >   pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
 > - **★ Salvar no Bukvar** guarda a palavra como flashcard (lema, tônica, significado, a frase do livro e a página)
 >   no `koreader/bukvar/bukvar.json`, no mesmo formato do app.
+> - **★ Frase no Bukvar**, no menu de um trecho selecionado, guarda a frase como flashcard: na frente a frase com
+>   a tônica de cada palavra; no verso a pronúncia (IPA) da frase e a tradução (com Wi-Fi, pelo tradutor do
+>   KOReader; sem Wi-Fi, o app do celular traduz quando sincronizar).
 > - **Bukvar → Revisar flashcards**: uma tela por cartão (a palavra e a frase; depois o significado), os quatro
 >   botões com o tempo de cada um e *Desfazer*, com o mesmo agendador FSRS-6 do app. Dá para ligar a um gesto
 >   (ação *Bukvar: revisar flashcards*).

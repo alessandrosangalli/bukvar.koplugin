@@ -49,14 +49,39 @@ function Driver:onReaderReady()
                 pressSave("2-книги-de-novo")
                 hold(ui, "сказала", function()
                     pressSave("3-сказала")
+                    -- seleciona uma frase e aperta "★ Frase no Bukvar" no menu da seleção
+                    local sent = "Мы стали читать книги о старом замке."
+                    local res = ui.document:findText(sent, 0, false, true, -1, false, 1)
+                    if res and res[1] then
+                        ui.highlight.selected_text = { text = sent, pos0 = res[1].start, pos1 = res[1]["end"],
+                            sboxes = ui.document:getScreenBoxesFromPositions(res[1].start, res[1]["end"], true) }
+                        ui.highlight:onShowHighlightMenu()
+                        UIManager:forceRePaint()
+                        Screen:shot(out .. "/5-menu-selecao.png")
+                        local found
+                        for _, row in ipairs(ui.highlight.highlight_dialog.buttons or {}) do
+                            for _, btn in ipairs(row) do
+                                if btn.text == "★ Frase no Bukvar" then found = btn end
+                            end
+                        end
+                        w("botão de frase:", found and found.text or "não há")
+                        if found then found.callback() end
+                        -- de novo: não duplica
+                        ui.bukvar:saveSentence(sent)
+                    else
+                        w("frase não achada na tela")
+                    end
                     local f = io.open(ui.bukvar.dataDir() .. "/bukvar.json", "rb")
                     local raw = f and f:read("*a") or ""
                     if f then f:close() end
                     w("arquivo:", raw)
                     local d = ui.bukvar.loadData()
                     for _, x in ipairs(require("bukvar_store").liveWords(d)) do
-                        w("palavra:", x.lemma, "|", tostring(x.stressed), "|", tostring(x.meaning), "|",
-                            tostring(x.sentence), "| página", tostring(x.page))
+                        if x.kind == "sentence" then
+                            w("frase:", x.lemma, "| tradução", tostring(x.sentencePt), "| página", tostring(x.page))
+                        end
+                        if x.kind ~= "sentence" then w("palavra:", x.lemma, "|", tostring(x.stressed), "|", tostring(x.meaning), "|",
+                            tostring(x.sentence), "| página", tostring(x.page)) end
                     end
                     w("contagem no menu:", tostring(ui.bukvar.countWords()))
                     ui.bukvar:showSavedWords()

@@ -117,6 +117,40 @@ function M.deleteWord(d, id, now)
 end
 
 --- Palavras vivas, as mais recentes primeiro.
+--[[--
+Salva uma frase como flashcard (kind = "sentence": a frente é a frase; o verso, a tradução). A frase é também o
+lemma, a chave para não duplicar a mesma frase do mesmo livro. `pt`: a tradução, se já houver (sem ela, o app do
+celular traduz quando sincronizar). Devolve o id e se já existia.
+]]
+function M.cleanSentence(s)
+    return Dict.trim((s or ""):gsub("%s+", " "))
+end
+
+function M.saveSentence(d, sentence, pt, page, bookId, now, uid)
+    local text = M.cleanSentence(sentence)
+    for id, x in pairs(d.words) do
+        if not x.deleted and x.kind == "sentence" and x.lemma == text and (x.bookId or false) == (bookId or false) then
+            return id, true
+        end
+    end
+    local id = (uid or M.uid)()
+    d.words[id] = {
+        id = id,
+        kind = "sentence",
+        lemma = text,
+        form = "",
+        sentence = text,
+        sentencePt = (pt and pt ~= "") and pt or nil,
+        bookId = bookId,
+        page = page,
+        created = now,
+        srs = Srs.newSrs(),
+        updated = now,
+    }
+    d.updatedAt = now
+    return id, false
+end
+
 function M.liveWords(d)
     local out = {}
     for _, w in pairs(d.words) do

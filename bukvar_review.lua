@@ -34,6 +34,7 @@ local CSS = [[
 body { text-align: center; }
 .tag { font-size: 0.8em; color: #333; }
 .big { font-size: 2.2em; font-weight: bold; margin: 0.3em 0; }
+.sent { font-size: 1.45em; margin: 0.6em 0; }
 .ipa { font-size: 1.1em; color: #333; margin-top: -0.2em; }
 .ctx { font-size: 1.05em; margin-top: 0.6em; }
 .back { margin-top: 1.2em; border-top: 1px solid #000; padding-top: 0.8em; }
@@ -82,6 +83,33 @@ local function cardIpa(dict, card)
         return nil
     end
     return ipa
+end
+
+--- HTML de um cartão de frase: a frase com as tônicas; no verso, a IPA da frase e a tradução.
+local function sentenceHtml(d, card, shown, sound)
+    local text = card.sentence or card.lemma
+    local h = { '<div class="tag">' .. esc(TAG[card.srs.state] or "") .. " · " .. esc(_("frase")) .. "</div>" }
+    h[#h + 1] = '<div class="sent">' .. esc(sound and sound.stressed or text) .. "</div>"
+    if shown then
+        h[#h + 1] = '<div class="back">'
+        if sound and sound.ipa then h[#h + 1] = '<div class="ipa">' .. esc(sound.ipa) .. "</div>" end
+        local tr = Store.getMine(d, "sentence", text) or card.sentencePt
+        h[#h + 1] = '<div class="meaning">' .. (tr and tr ~= "" and esc(tr)
+            or "<i>" .. esc(_("a tradução ainda não chegou (o celular traduz ao sincronizar)")) .. "</i>") .. "</div>"
+        h[#h + 1] = "</div>"
+    end
+    return table.concat(h, "\n")
+end
+
+--- A tônica e a IPA de uma frase pelo dicionário (nil sem dicionário).
+local function sentenceSound(dict, card)
+    if not dict then return nil end
+    local ok, res = pcall(dict.stressSentence, dict, card.sentence or card.lemma)
+    if not ok then
+        logger.warn("bukvar: pronúncia da frase", res)
+        return nil
+    end
+    return res
 end
 
 --- HTML do cartão (frente e, se `shown`, verso com a IPA embaixo da palavra).
@@ -176,10 +204,18 @@ function ReviewScreen:build()
             { text = _("Fechar"), callback = function() self:onClose() end },
         } }
     else
-        local ipa
-        if self.shown then ipa = cardIpa(self.plugin.getDict(), self.card) end
-        self.ipa = ipa
-        body = cardHtml(self.data, self.card, self.shown, ipa)
+        if self.card.kind == "sentence" then
+            -- a pronúncia é calculada uma vez por cartão (frente e verso)
+            if self.soundFor ~= self.card.id then
+                self.sound, self.soundFor = sentenceSound(self.plugin.getDict(), self.card), self.card.id
+            end
+            body = sentenceHtml(self.data, self.card, self.shown, self.sound)
+        else
+            local ipa
+            if self.shown then ipa = cardIpa(self.plugin.getDict(), self.card) end
+            self.ipa = ipa
+            body = cardHtml(self.data, self.card, self.shown, ipa)
+        end
         if self.shown then
             local p = Queue.preview(self.data, self.card, now)
             local row = {}

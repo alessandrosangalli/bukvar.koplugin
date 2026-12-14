@@ -284,6 +284,123 @@ function M.shortMeaning(e)
     return table.concat(out, "; ")
 end
 
+-- ------------------------------------------------- pronúncia de uma frase (cartões de frase)
+-- Igual ao src/lib/sentence.ts do app: a tônica do dicionário em cada palavra (com as maiúsculas do texto) e a
+-- IPA da frase juntando a de cada palavra.
+
+local ACUTE_B, GRAVE_B = "\204\129", "\204\128" -- U+0301, U+0300
+
+--- Os caracteres UTF-8 de `s`.
+local function chars(s)
+    local out = {}
+    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do out[#out + 1] = ch end
+    return out
+end
+
+local function isAccent(ch) return ch == ACUTE_B or ch == GRAVE_B end
+local function isCyr(ch) return #ch == 2 and ch:byte(1) >= 208 and ch:byte(1) <= 211 end
+local function isE(ch) return ch == "е" or ch == "ё" end
+local VOWEL = {}
+for _, v in ipairs(chars("аеёиоуыэюяАЕЁИОУЫЭЮЯ")) do VOWEL[v] = true end
+
+--- Maiúscula de uma letra cirílica minúscula (а–я, ё).
+local function upper1(ch)
+    if ch == "ё" then return "Ё" end
+    local a, b = ch:byte(1, 2)
+    if a == 208 and b >= 176 and b <= 191 then return string.char(208, b - 32) end
+    if a == 209 and b >= 128 and b <= 143 then return string.char(208, b + 32) end
+    return ch
+end
+
+local function stripAccents(s) return (s:gsub(ACUTE_B, ""):gsub(GRAVE_B, "")) end
+M.stripAccents = stripAccents
+
+--- `Книги` + `кни́ги` → `Кни́ги` (withCase do app).
+function M.withCase(orig, stressed)
+    local o = chars(stripAccents(orig))
+    local i, out = 0, {}
+    for _, ch in ipairs(chars(stressed)) do
+        if isAccent(ch) then
+            out[#out + 1] = ch
+        else
+            i = i + 1
+            local c = o[i]
+            if not c then return orig end
+            local lc = M.lower(c)
+            ch = M.lower(ch) -- o dicionário às vezes guarda nomes próprios com maiúscula (Москвы́)
+            if lc ~= ch and not (isE(lc) and isE(ch)) then return orig end
+            local letter = (isE(ch) and (lc == "ё" or ch == "ё")) and "ё" or ch
+            out[#out + 1] = (c ~= lc) and upper1(letter) or letter
+        end
+    end
+    if i ~= #o then return orig end
+    local res = table.concat(out)
+    local vowels = 0
+    for _, ch in ipairs(chars(res)) do if VOWEL[ch] then vowels = vowels + 1 end end
+    if res:find("ё", 1, true) or res:find("Ё", 1, true) or vowels <= 1 then res = stripAccents(res) end
+    return res
+end
+
+--- Separa a frase em {texto, palavra, texto, palavra, ..., texto} (palavras cirílicas, hífen no meio).
+function M.splitWords(s)
+    local cs = chars(s)
+    local parts, buf, word = {}, {}, {}
+    local function flushText() parts[#parts + 1] = table.concat(buf); buf = {} end
+    local i = 1
+    while i <= #cs do
+        local ch = cs[i]
+        if isCyr(ch) or (isAccent(ch) and #word > 0) then
+            if #word == 0 then flushText() end
+            word[#word + 1] = ch
+        elseif ch == "-" and #word > 0 and cs[i + 1] and isCyr(cs[i + 1]) then
+            word[#word + 1] = ch
+        else
+            if #word > 0 then parts[#parts + 1] = table.concat(word); word = {} end
+            buf[#buf + 1] = ch
+        end
+        i = i + 1
+    end
+    if #word > 0 then
+        parts[#parts + 1] = table.concat(word)
+        parts[#parts + 1] = ""
+    else
+        flushText()
+    end
+    if #parts % 2 == 0 then parts[#parts + 1] = "" end
+    return parts
+end
+
+local function bare(ipa) return trim((ipa:gsub("^%s*%[", ""):gsub("%]%s*$", ""))) end
+
+--- {stressed, ipa} da frase (ipa nil se nenhuma palavra tiver pronúncia), como stressSentence do app.
+function Dict:stressSentence(sentence)
+    local parts = M.splitWords(sentence)
+    local ipa, any = {}, false
+    for i = 2, #parts, 2 do
+        local w = parts[i]
+        local r = self:lookup(w)
+        if r.stressed then parts[i] = M.withCase(w, r.stressed) end
+        if r.ipa then
+            ipa[#ipa + 1] = bare(r.ipa)
+            any = true
+        else
+            local bits, pieces = {}, {}
+            if w:find("-", 1, true) then
+                for p in w:gmatch("[^-]+") do pieces[#pieces + 1] = p end
+            else
+                pieces[1] = w
+            end
+            for _, p in ipairs(pieces) do
+                local rp = (p == w) and r or self:lookup(p)
+                if rp.ipa then any = true end
+                bits[#bits + 1] = rp.ipa and bare(rp.ipa) or stripAccents(M.lower(p))
+            end
+            ipa[#ipa + 1] = table.concat(bits, "-")
+        end
+    end
+    return { stressed = table.concat(parts), ipa = any and ("[" .. table.concat(ipa, " ") .. "]") or nil }
+end
+
 -- ------------------------------------------------------ o que o painel mostra
 --- Os mesmos cálculos do WordPanel do app: cabeçalho, lema, etiquetas, outras análises.
 function M.view(word, r)

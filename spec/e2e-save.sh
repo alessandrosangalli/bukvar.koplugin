@@ -22,7 +22,9 @@ done
 cat "$OUT/savetest.txt"
 grep -q "^palavra: книга | кни́га | livro | Мы стали читать книги о старом замке. | página 1$" "$OUT/savetest.txt"
 # fim do texto de teste: o contexto do KOReader acaba sem o ponto final
-grep -q "^palavra: сказать | сказа́ть | dizer, dizer | Она сказала, что ещё не видела Москвы.\{0,1\} | página 1$" "$OUT/savetest.txt"
+grep -q "^palavra: сказать | сказа́ть | dizer | Она сказала, что ещё не видела Москвы.\{0,1\} | página 1$" "$OUT/savetest.txt"
 grep -q "^2-книги-de-novo botão depois: ★ Salva no Bukvar$" "$OUT/savetest.txt"
-grep -q "^contagem no menu: 2$" "$OUT/savetest.txt"
+grep -q "^botão de frase: ★ Frase no Bukvar$" "$OUT/savetest.txt"
+grep -q "^frase: Мы стали читать книги о старом замке. | tradução .* | página 1$" "$OUT/savetest.txt"
+grep -q "^contagem no menu: 3$" "$OUT/savetest.txt"
 echo "ok: palavras salvas com frase e página, sem duplicata (prints em $OUT)"

@@ -13,6 +13,7 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 
 local Store = require("bukvar_store")
+local Dict = require("bukvar_dict")
 
 local DICT_NAME = "Bukvar"
 
@@ -123,6 +124,62 @@ return function(Bukvar)
         end
     end
 
+    -- ------------------------------------------------------ frases
+    --- Tradução RU→PT pelo tradutor do KOReader (online), só com o Wi-Fi já ligado; nil sem rede ou se falhar.
+    function Bukvar.translateSentence(text)
+        local NetworkMgr = require("ui/network/manager")
+        if not (NetworkMgr:isWifiOn() and NetworkMgr:isConnected()) then return nil end
+        local ok, res = pcall(function() return require("ui/translator"):translate(text, "pt", "ru") end)
+        if ok and type(res) == "string" and res ~= "" then return res end
+        logger.warn("bukvar: tradução da frase", res)
+        return nil
+    end
+
+    --- Salva o trecho selecionado como cartão de frase. Devolve o id e se já existia (ou nil e o erro).
+    function Bukvar:saveSentence(text)
+        text = Store.cleanSentence(text)
+        if text == "" or not Dict.hasCyr(text) then
+            UIManager:show(InfoMessage:new{ text = _("Selecione um trecho em russo para salvar como frase.") })
+            return nil
+        end
+        local page = self.ui and self.ui.document and type(self.ui.getCurrentPage) == "function"
+            and self.ui:getCurrentPage() or nil
+        local pt = Bukvar.translateSentence(text)
+        local id, dup = Bukvar.updateData(function(d)
+            return Store.saveSentence(d, text, pt, page, nil, nowMs())
+        end)
+        local Notification = require("ui/widget/notification")
+        if not id then
+            UIManager:show(InfoMessage:new{ text = T(_("Não deu para salvar a frase:\n%1"), tostring(dup)) })
+            return nil, dup
+        end
+        UIManager:show(Notification:new{
+            text = dup and _("Essa frase já estava salva")
+                or pt and _("Frase salva ★ — já virou flashcard")
+                or _("Frase salva ★ — a tradução vem quando o celular sincronizar"),
+        })
+        return id, dup
+    end
+
+    --- "★ Frase no Bukvar" no menu do trecho selecionado (Copiar, Destacar, Traduzir…).
+    function Bukvar:registerSentenceButton()
+        local hl = self.ui and self.ui.highlight
+        if not hl or type(hl.addToHighlightDialog) ~= "function" then return end
+        local plugin = self
+        hl:addToHighlightDialog("12_bukvar_sentence", function(this)
+            return {
+                text = _("★ Frase no Bukvar"),
+                callback = function()
+                    local util = require("util")
+                    local text = this.selected_text and this.selected_text.text or ""
+                    if util.cleanupSelectedText then text = util.cleanupSelectedText(text) end
+                    this:onClose()
+                    plugin:saveSentence(text)
+                end,
+            }
+        end)
+    end
+
     -- ------------------------------------------------------ palavras salvas
     function Bukvar.countWords()
         local d = Bukvar.loadData()
@@ -130,6 +187,11 @@ return function(Bukvar)
     end
 
     local function itemText(w)
+        if w.kind == "sentence" then
+            local t = w.sentence or w.lemma
+            if #t > 90 then t = t:sub(1, 87):gsub("[\128-\191]+$", ""):gsub("[\192-\255]$", "") .. "…" end
+            return "❝ " .. t
+        end
         local head = w.stressed or w.lemma
         if w.meaning and w.meaning ~= "" then head = head .. " — " .. w.meaning end
         return head
@@ -144,7 +206,11 @@ return function(Bukvar)
                 text = itemText(w),
                 callback = function()
                     local details = itemText(w)
-                    if w.sentence then details = details .. "\n\n" .. w.sentence end
+                    if w.kind == "sentence" then
+                        details = w.sentence or w.lemma
+                    elseif w.sentence then
+                        details = details .. "\n\n" .. w.sentence
+                    end
                     if w.sentencePt then details = details .. "\n" .. w.sentencePt end
                     UIManager:show(ConfirmBox:new{
                         text = details,

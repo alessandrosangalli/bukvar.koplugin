@@ -102,6 +102,7 @@ function Bukvar:init()
     end
     self:patchDictionary()
     self:registerSaveButton()
+    self:registerSentenceButton()
     self:onDispatcherRegisterActions()
     self:scheduleAutoCheck()
 end
