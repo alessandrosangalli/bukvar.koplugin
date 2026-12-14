@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Monta bukvar.koplugin.zip (só o plugin)
+        run: |
+          mkdir -p out/bukvar.koplugin
+          cp *.lua README.md out/bukvar.koplugin/
+          cd out && zip -r ../bukvar.koplugin.zip bukvar.koplugin
+      - name: Publica o Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" bukvar.koplugin.zip --title "$GITHUB_REF_NAME" --generate-notes
