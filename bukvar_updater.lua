@@ -54,13 +54,32 @@ local function httpGet(url, file, progress, total_timeout)
         return socket.skip(1, http.request{
             url = url,
             sink = sink,
-            headers = { ["User-Agent"] = "bukvar.koplugin", ["Accept"] = "application/vnd.github+json" },
+            headers = { ["User-Agent"] = "bukvar.koplugin" },
         })
     end)
     socketutil:reset_timeout()
     if not ok then return nil, tostring(code) end
     if code ~= 200 then return nil, tostring(status or code) end
     return table.concat(body), headers
+end
+
+--- Para onde `url` redireciona (sem seguir), ou nil e o erro.
+local function redirectTarget(url)
+    local http = require("socket.http")
+    local ltn12 = require("ltn12")
+    local socket = require("socket")
+    local socketutil = require("socketutil")
+    socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+    local ok, code, headers, status = pcall(function()
+        return socket.skip(1, http.request{
+            url = url, method = "HEAD", redirect = false, sink = ltn12.sink.null(),
+            headers = { ["User-Agent"] = "bukvar.koplugin" },
+        })
+    end)
+    socketutil:reset_timeout()
+    if not ok then return nil, tostring(code) end
+    if (code == 301 or code == 302) and headers and headers.location then return headers.location end
+    return nil, tostring(status or code)
 end
 
 return function(Bukvar)
@@ -93,15 +112,14 @@ return function(Bukvar)
             return
         end
         local run = function()
-            local body, err = httpGet(Update.API_LATEST)
+            local location, err = redirectTarget(Update.LATEST_PAGE)
             G_reader_settings:saveSetting(SETTING_LAST, os.time())
-            if not body then
+            if not location then
                 logger.warn("bukvar: não deu para procurar atualização", err)
                 if manual then info(T(_("Não deu para procurar atualização:\n%1"), err)) end
                 return
             end
-            local ok, rel = pcall(require("rapidjson").decode, body)
-            local new = ok and Update.fromRelease(rel)
+            local new = Update.fromLatestRedirect(location)
             if new and Update.isNewer(new.version, self.version) then
                 UIManager:show(ConfirmBox:new{
                     text = T(_("Há uma versão nova do Bukvar: %1 (você tem a %2).\n\nAtualizar agora?"),
@@ -228,7 +246,14 @@ return function(Bukvar)
         local Archiver = require("ffi/archiver")
         local arc = Archiver.Reader:new()
         local tmp = Bukvar.dictPath() .. ".novo"
-        local extracted = arc:open(zip) and arc:extractToPath("bukvar-dict.sqlite", tmp)
+        local extracted = false
+        if arc:open(zip) then
+            -- o Archiver só acha uma entrada pelo nome depois de passar pela lista
+            for entry in arc:iterate() do
+                if entry.path == "bukvar-dict.sqlite" then break end
+            end
+            extracted = arc:extractToPath("bukvar-dict.sqlite", tmp)
+        end
         arc:close()
         os.remove(zip)
         if not extracted then

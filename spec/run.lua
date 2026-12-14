@@ -181,6 +181,12 @@ do
     eq("release: url", r and r.url, "https://exemplo/bukvar.koplugin.zip")
     eq("release sem o zip", U.fromRelease({ tag_name = "v1.0.0", assets = {} }), nil)
     eq("pré-release ignorado", U.fromRelease({ tag_name = "v1.0.0", prerelease = true, assets = rel.assets }), nil)
+    local l = U.fromLatestRedirect("https://github.com/alessandrosangalli/bukvar.koplugin/releases/tag/v0.4.1")
+    eq("redirect: versão", l and l.version, "0.4.1")
+    eq("redirect: url", l and l.url,
+        "https://github.com/alessandrosangalli/bukvar.koplugin/releases/download/v0.4.1/bukvar.koplugin.zip")
+    eq("redirect para outra coisa", U.fromLatestRedirect("https://github.com/login"), nil)
+    eq("redirect sem tag de versão", U.fromLatestRedirect("https://github.com/x/y/releases/tag/nightly"), nil)
     eq("caminho do zip", U.targetPath("bukvar.koplugin/main.lua"), "main.lua")
     eq("caminho em subpasta", U.targetPath("bukvar.koplugin/a/b.lua"), "a/b.lua")
     eq("pasta não é arquivo", U.targetPath("bukvar.koplugin/"), nil)

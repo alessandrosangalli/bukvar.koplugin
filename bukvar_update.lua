@@ -8,7 +8,9 @@ A parte que baixa, extrai e reinicia fica em main.lua.
 local M = {}
 
 M.REPO = "alessandrosangalli/bukvar.koplugin"
-M.API_LATEST = "https://api.github.com/repos/" .. M.REPO .. "/releases/latest"
+--- Página que redireciona para a tag da versão mais nova. Não usa a API do GitHub, que sem login aceita só
+--- 60 pedidos por hora por rede (num Wi-Fi compartilhado, o limite acaba fácil).
+M.LATEST_PAGE = "https://github.com/" .. M.REPO .. "/releases/latest"
 M.ASSET = "bukvar.koplugin.zip"
 --- O dicionário que esta versão do plugin espera (meta.version do SQLite) e onde baixá-lo.
 M.DICT_VERSION = 2
@@ -52,6 +54,17 @@ function M.fromRelease(rel)
     end
     if not url or not M.parseVersion(rel.tag_name) then return nil end
     return { version = rel.tag_name:gsub("^v", ""), url = url, notes = type(rel.body) == "string" and rel.body or "" }
+end
+
+--- Do endereço para onde /releases/latest redireciona (".../releases/tag/v0.2.0"): versão e URL do zip.
+function M.fromLatestRedirect(location)
+    if type(location) ~= "string" then return nil end
+    local tag = location:match("/releases/tag/([^/?#]+)$")
+    if not tag or not M.parseVersion(tag) then return nil end
+    return {
+        version = (tag:gsub("^v", "")),
+        url = "https://github.com/" .. M.REPO .. "/releases/download/" .. tag .. "/" .. M.ASSET,
+    }
 end
 
 --- Caminho de um arquivo do zip dentro da pasta do plugin, ou nil se não deve ser copiado.

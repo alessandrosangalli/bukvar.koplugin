@@ -85,6 +85,10 @@ os resultados e um print de cada popup.
 spec/e2e.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite   # pasta do koreader-linux-x86_64-*.tar.xz
 ```
 
+`spec/e2e-update.sh ~/koreader-teste/lib/koreader` testa o atualizador do mesmo jeito, com a internet: instala o
+plugin fingindo ser a versão 0.0.1 e sem dicionário, aceita os diálogos e confere que ele se atualizou para o Release
+mais recente, baixou o dicionário e que a busca funciona.
+
 Quando o agendador ou o dicionário do app mudarem, regenere os casos no repositório do app (comandos no topo de
 [`tools/gen_koreader_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_ref.mjs) e
 [`tools/gen_koreader_dict_ref.mjs`](https://github.com/alessandrosangalli/bukvar/blob/main/tools/gen_koreader_dict_ref.mjs)).
