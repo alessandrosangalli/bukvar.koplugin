@@ -170,12 +170,42 @@ function Dict:rows(stmt, k)
     return out
 end
 
+--[[--
+Tira da tradução as palavras repetidas e vazias ("base, base, base" → "base"), como dedupePt do dict.ts do app:
+só as vírgulas fora de parênteses; a ordem e a primeira grafia ficam.
+]]
+function M.dedupePt(pt)
+    if not pt then return nil end
+    local items, depth, start = {}, 0, 1
+    for i = 1, #pt do
+        local c = pt:sub(i, i)
+        if c == "(" then depth = depth + 1
+        elseif c == ")" then depth = math.max(0, depth - 1)
+        elseif c == "," and depth == 0 then
+            items[#items + 1] = pt:sub(start, i - 1)
+            start = i + 1
+        end
+    end
+    items[#items + 1] = pt:sub(start)
+    local seen, out = {}, {}
+    for _, it in ipairs(items) do
+        local t = trim(it)
+        local k = M.lower(t)
+        if t ~= "" and not seen[k] then
+            seen[k] = true
+            out[#out + 1] = t
+        end
+    end
+    if #out == 0 then return nil end
+    return table.concat(out, ", ")
+end
+
 function Dict:getEntries(lemmaKey)
     local out = {}
     for _, r in ipairs(self:rows(self.qEntries, lemmaKey)) do
         local senses = {}
         for _, s in ipairs(self.decode(r[5] or "[]") or {}) do
-            senses[#senses + 1] = { en = str(s[1]) or "", pt = str(s[2]) }
+            senses[#senses + 1] = { en = str(s[1]) or "", pt = M.dedupePt(str(s[2])) }
         end
         out[#out + 1] = { lemma = lemmaKey, stressed = r[1], pos = r[2], ipa = str(r[3]), audio = str(r[4]), senses = senses }
     end

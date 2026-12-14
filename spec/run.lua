@@ -415,7 +415,7 @@ do
         eq("da busca: lema", nw.lemma, "сказать")
         eq("da busca: forma", nw.form, "сказал")
         eq("da busca: tônica do lema", nw.stressed, "сказа́ть")
-        eq("da busca: significado", nw.meaning, "dizer, dizer")
+        eq("da busca: significado", nw.meaning, "dizer")
         eq("da busca: página", nw.page, 7)
         dd.mine["word:сказать"] = { kind = "word", key = "сказать", text = "falar (minha)", updated = 1 }
         dd.mine["sentence:она сказала, что еще не видела москвы."] =
@@ -436,6 +436,21 @@ do
         conn:close()
     end
     print("bukvar_store: salvar, duplicata, apagar, arquivo, frase (igual ao app)")
+end
+
+-- ------------------------------------------------ traduções sem repetição (dedupePt, como o dict.ts do app)
+do
+    local D = require("bukvar_dict")
+    eq("dedupe: repetidas", D.dedupePt("base, base, base"), "base")
+    eq("dedupe: ordem", D.dedupePt("fundamentos, princípios essenciais, ABC, fundamentos, fundamentos"),
+        "fundamentos, princípios essenciais, ABC")
+    eq("dedupe: maiúsculas", D.dedupePt("Bovinos, bovinos"), "Bovinos")
+    eq("dedupe: parênteses", D.dedupePt("de, de, de baixo (com substantivos abstratos; uma área plana, aberta; e exceções)"),
+        "de, de baixo (com substantivos abstratos; uma área plana, aberta; e exceções)")
+    eq("dedupe: vazios", D.dedupePt("ABC, "), "ABC")
+    eq("dedupe: nulo", D.dedupePt(nil), nil)
+    eq("dedupe: só vírgulas", D.dedupePt(" , "), nil)
+    print("bukvar_dict: traduções sem repetição")
 end
 
 -- ------------------------------------------------ Google Drive e sincronização (com um Google falso)
