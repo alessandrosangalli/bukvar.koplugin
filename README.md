@@ -4,7 +4,7 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado: etapa 1 (consulta) pronta, testada no KOReader 2026.07.1 do PC; falta testar num Kindle.** Ao tocar numa palavra russa, o popup do
+> **Estado: etapa 1 (consulta) pronta e atualização automática, testadas no KOReader 2026.07.1 do PC; falta testar num Kindle.** Ao tocar numa palavra russa, o popup do
 > dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em
 > português e os sentidos (português, com o inglês ao lado). Os outros dicionários instalados também passam a achar
 > palavras flexionadas (o plugin lhes dá o lema). A busca é a mesma do app, conferida palavra a palavra em 607 casos.
@@ -20,18 +20,29 @@ descompacte `bukvar-ru-pt.zip` em `koreader/data/dict/` (no Kindle, `/mnt/us/kor
 
 ## Instalar o plugin
 
-Baixe `bukvar.koplugin.zip` do [Release mais recente](https://github.com/alessandrosangalli/bukvar.koplugin/releases)
-e descompacte em `koreader/plugins/` (no Kindle, `/mnt/us/koreader/plugins/bukvar.koplugin/`). Ou clone direto:
+Só uma vez, à mão: baixe `bukvar.koplugin.zip` do
+[Release mais recente](https://github.com/alessandrosangalli/bukvar.koplugin/releases/latest) e descompacte em
+`koreader/plugins/` (no Kindle, fica `/mnt/us/koreader/plugins/bukvar.koplugin/`). Reinicie o KOReader.
 
-```sh
-git clone https://github.com/alessandrosangalli/bukvar.koplugin.git koreader/plugins/bukvar.koplugin
-```
+**Daí em diante, ele se atualiza sozinho.** Uma vez por dia, se o Wi-Fi estiver ligado (o plugin nunca liga o Wi-Fi
+por conta própria), ele procura uma versão nova aqui no GitHub e pergunta se pode atualizar; depois de atualizar,
+oferece reiniciar o KOReader. Do mesmo jeito, se o dicionário faltar ou for de uma versão mais velha que a esperada,
+ele oferece baixá-lo (44 MB, com barra de progresso; ocupa uns 220 MB em `koreader/bukvar/`). No primeiro uso, basta
+aceitar o download do dicionário.
 
-Depois, o dicionário: baixe
-[`bukvar-dict.sqlite.gz`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v2/bukvar-dict.sqlite.gz)
-(44 MB), descompacte (fica com ~220 MB) e copie para `koreader/bukvar/bukvar-dict.sqlite` (no Kindle,
-`/mnt/us/koreader/bukvar/bukvar-dict.sqlite`). Reinicie o KOReader. O menu *Ferramentas → Bukvar → Sobre* diz se o
-dicionário foi achado, e *Mostrar o Bukvar no dicionário* liga e desliga a consulta.
+No menu *Ferramentas → Bukvar*:
+
+- *Mostrar o Bukvar no dicionário* liga e desliga a consulta;
+- *Atualizações → Procurar atualização agora* (liga o Wi-Fi se precisar), *Procurar atualizações sozinho* (liga e
+  desliga a checagem diária) e *Baixar o dicionário de novo*;
+- *Sobre* diz onde está o dicionário.
+
+Uma cópia do git (`git clone … koreader/plugins/bukvar.koplugin`) é tratada como instalação de desenvolvimento e
+nunca é trocada pelo atualizador: atualize com `git pull`.
+
+Sem Wi-Fi no aparelho, dá para instalar o dicionário à mão:
+[`bukvar-dict.zip`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v2/bukvar-dict.zip),
+descompactado em `koreader/bukvar/bukvar-dict.sqlite`.
 
 Nas próximas etapas, as palavras salvas ficarão em `koreader/bukvar/bukvar.json`, no
 [formato do app](https://github.com/alessandrosangalli/bukvar/blob/main/docs/DADOS.md).
@@ -82,7 +93,9 @@ Os testes do dicionário usam o FFI do LuaJIT e a `libsqlite3` do sistema, no lu
 ## Lançar uma versão
 
 Crie uma tag `vX.Y.Z` e envie (`git push --tags`): o workflow `release.yml` roda os testes e publica
-`bukvar.koplugin.zip` (só os arquivos do plugin, sem `spec/`).
+`bukvar.koplugin.zip` (só os arquivos do plugin, sem `spec/`), com a versão da tag no `_meta.lua` (no repositório
+ela é `"dev"`). Os aparelhos com o plugin instalado oferecem a atualização no dia seguinte (ou na hora, pelo menu).
+Se o plugin passar a precisar de um dicionário novo, suba `DICT_VERSION` e `DICT_URL` em `bukvar_update.lua`.
 
 ## Licença
 

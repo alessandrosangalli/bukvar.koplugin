@@ -160,6 +160,42 @@ do
     print("bukvar_merge: casos do merge.test.ts")
 end
 
+-- -------------------------------------------------- atualizador (lógica pura)
+do
+    local U = require("bukvar_update")
+    eq("versão nova", U.isNewer("v0.2.0", "0.1.9"), true)
+    eq("versão igual", U.isNewer("v0.1.0", "0.1.0"), false)
+    eq("versão mais velha", U.isNewer("0.1.0", "0.1.1"), false)
+    eq("1.10 > 1.9", U.isNewer("1.10.0", "1.9.3"), true)
+    eq("0.1 = 0.1.0", U.isNewer("0.1", "0.1.0"), false)
+    eq("dev nunca atualiza", U.isNewer("9.9.9", "dev"), false)
+    eq("tag estranha não conta", U.isNewer("nightly", "0.1.0"), false)
+    eq("dev é desenvolvimento", U.isDevInstall("dev", false), true)
+    eq("com .git é desenvolvimento", U.isDevInstall("0.1.0", true), true)
+    eq("versão de Release", U.isDevInstall("0.1.0", false), false)
+    local rel = { tag_name = "v0.3.0", body = "notas", assets = {
+        { name = "outro.zip", browser_download_url = "x" },
+        { name = "bukvar.koplugin.zip", browser_download_url = "https://exemplo/bukvar.koplugin.zip" } } }
+    local r = U.fromRelease(rel)
+    eq("release: versão", r and r.version, "0.3.0")
+    eq("release: url", r and r.url, "https://exemplo/bukvar.koplugin.zip")
+    eq("release sem o zip", U.fromRelease({ tag_name = "v1.0.0", assets = {} }), nil)
+    eq("pré-release ignorado", U.fromRelease({ tag_name = "v1.0.0", prerelease = true, assets = rel.assets }), nil)
+    eq("caminho do zip", U.targetPath("bukvar.koplugin/main.lua"), "main.lua")
+    eq("caminho em subpasta", U.targetPath("bukvar.koplugin/a/b.lua"), "a/b.lua")
+    eq("pasta não é arquivo", U.targetPath("bukvar.koplugin/"), nil)
+    eq("fora da pasta do plugin", U.targetPath("outro/main.lua"), nil)
+    eq("com ..", U.targetPath("bukvar.koplugin/../../x.lua"), nil)
+    eq("absoluto", U.targetPath("/etc/passwd"), nil)
+    eq("zip completo", U.looksComplete({ "main.lua", "_meta.lua", "bukvar_dict.lua", "README.md" }), true)
+    eq("zip incompleto", U.looksComplete({ "main.lua", "_meta.lua" }), false)
+    eq("checa na primeira vez", U.due(nil, 1000), true)
+    eq("não checa antes de um dia", U.due(1000, 1000 + 3600), false)
+    eq("checa depois de um dia", U.due(1000, 1000 + 86400), true)
+    eq("relógio para trás", U.due(5000, 1000), true)
+    print("bukvar_update: versões, Release, caminhos do zip")
+end
+
 -- -------------------------------------------------- dicionário (dict.ts e WordPanel do app)
 do
     local ok, sqlite = pcall(require, "sqlite_ffi")
