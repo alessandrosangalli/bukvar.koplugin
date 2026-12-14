@@ -62,3 +62,8 @@ e copie para `spec/`.
 
 Crie uma tag `vX.Y.Z` e envie (`git push --tags`): o workflow `release.yml` roda os testes e publica
 `bukvar.koplugin.zip` (só os arquivos do plugin, sem `spec/`).
+
+## Licença
+
+[AGPL-3.0-or-later](LICENSE), a mesma do KOReader, que carrega o plugin no próprio processo.
+Copyright (C) 2026 Alessandro Sangalli.
