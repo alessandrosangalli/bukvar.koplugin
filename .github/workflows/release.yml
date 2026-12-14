@@ -20,6 +20,8 @@ jobs:
         run: |
           mkdir -p out/bukvar.koplugin
           cp *.lua README.md LICENSE out/bukvar.koplugin/
+          sed -i "s/version = \"dev\"/version = \"${GITHUB_REF_NAME#v}\"/" out/bukvar.koplugin/_meta.lua
+          grep -q "version = \"${GITHUB_REF_NAME#v}\"" out/bukvar.koplugin/_meta.lua
           cd out && zip -r ../bukvar.koplugin.zip bukvar.koplugin
       - name: Publica o Release
         env:

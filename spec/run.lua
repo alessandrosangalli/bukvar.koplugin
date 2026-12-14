@@ -239,6 +239,7 @@ do
         _G.G_reader_settings = {
             nilOrTrue = function(_, k) return settings[k] == nil or settings[k] == true end,
             saveSetting = function(_, k, v) settings[k] = v end,
+            readSetting = function(_, k) return settings[k] end,
         }
         local function extend(base, t)
             t = t or {}
@@ -249,14 +250,18 @@ do
         local stubs = {
             datastorage = { getDataDir = function() return "spec/fakehome" end },
             ["ui/widget/infomessage"] = { new = function(_, t) return t end },
-            ["ui/uimanager"] = { show = function() end },
+            ["ui/uimanager"] = { show = function() end, scheduleIn = function() end },
             ["ui/widget/container/widgetcontainer"] = WC,
             ["libs/libkoreader-lfs"] = { attributes = function(p, what)
                 return (p == "spec/fakehome/bukvar/bukvar-dict.sqlite") and "file" or nil
             end },
             logger = { warn = function() end, dbg = function() end },
             gettext = function(s) return s end,
-            ["ffi/util"] = { template = function(s, ...)
+            ["ui/widget/confirmbox"] = { new = function(_, t) return t end },
+            ["ui/network/manager"] = { isWifiOn = function() return false end, isConnected = function() return false end,
+                runWhenOnline = function(_, f) f() end },
+            util = { makePath = function() end, diskUsage = function() return {} end },
+            ["ffi/util"] = { purgeDir = function() end, copyFile = function() end, template = function(s, ...)
                 local args = { ... }
                 return (s:gsub("%%(%d)", function(i) return tostring(args[tonumber(i)]) end))
             end },

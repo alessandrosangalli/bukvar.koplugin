@@ -80,6 +80,14 @@ function Bukvar.getDict()
     return res
 end
 
+--- Fecha o SQLite (antes de trocar o arquivo do dicionário).
+function Bukvar.closeDict()
+    if shared.dict and shared.dict.conn then pcall(shared.dict.conn.close, shared.dict.conn) end
+    shared.dict, shared.path = nil, nil
+end
+
+require("bukvar_updater")(Bukvar)
+
 function Bukvar:isEnabled()
     return G_reader_settings:nilOrTrue(SETTING_ENABLED)
 end
@@ -90,6 +98,7 @@ function Bukvar:init()
         self.ui.languagesupport:registerPlugin(self)
     end
     self:patchDictionary()
+    self:scheduleAutoCheck()
 end
 
 -- ------------------------------------------------------------ consulta
@@ -202,6 +211,10 @@ function Bukvar:addToMainMenu(menu_items)
                 callback = function()
                     G_reader_settings:saveSetting(SETTING_ENABLED, not self:isEnabled())
                 end,
+            },
+            {
+                text = _("Atualizações"),
+                sub_item_table_func = function() return self:updateMenuItems() end,
             },
             {
                 text = _("Sobre"),
