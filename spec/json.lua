@@ -101,6 +101,42 @@ function M.decode(s)
     return v
 end
 
+-- Gravação mínima, só para os testes: toda tabela vira objeto (o bukvar.json não tem listas).
+local function enc(v, out)
+    local t = type(v)
+    if t == "table" then
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+        table.sort(keys)
+        out[#out + 1] = "{"
+        for i, k in ipairs(keys) do
+            if i > 1 then out[#out + 1] = "," end
+            enc(k, out)
+            out[#out + 1] = ":"
+            enc(v[k] == nil and v[tonumber(k)] or v[k], out)
+        end
+        out[#out + 1] = "}"
+    elseif t == "string" then
+        out[#out + 1] = '"' .. v:gsub('[%c"\\]', function(c)
+            return ({ ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\t"] = "\\t" })[c]
+                or string.format("\\u%04x", c:byte())
+        end) .. '"'
+    elseif t == "number" then
+        out[#out + 1] = (v == math.floor(v) and math.abs(v) < 2 ^ 53) and string.format("%d", v)
+            or string.format("%.17g", v)
+    elseif t == "boolean" then
+        out[#out + 1] = tostring(v)
+    else
+        out[#out + 1] = "null"
+    end
+end
+
+function M.encode(v)
+    local out = {}
+    enc(v, out)
+    return table.concat(out)
+end
+
 function M.read(path)
     local f = assert(io.open(path, "rb"))
     local s = f:read("*a")

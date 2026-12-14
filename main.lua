@@ -87,6 +87,7 @@ function Bukvar.closeDict()
 end
 
 require("bukvar_updater")(Bukvar)
+require("bukvar_words")(Bukvar)
 
 function Bukvar:isEnabled()
     return G_reader_settings:nilOrTrue(SETTING_ENABLED)
@@ -98,6 +99,7 @@ function Bukvar:init()
         self.ui.languagesupport:registerPlugin(self)
     end
     self:patchDictionary()
+    self:registerSaveButton()
     self:scheduleAutoCheck()
 end
 
@@ -204,7 +206,8 @@ function Bukvar:addToMainMenu(menu_items)
     menu_items.bukvar = {
         text = _("Bukvar"),
         sorting_hint = "more_tools",
-        sub_item_table = {
+        sub_item_table_func = function() return {
+            self:savedWordsMenuItem(),
             {
                 text = _("Mostrar o Bukvar no dicionário"),
                 checked_func = function() return self:isEnabled() end,
@@ -226,7 +229,7 @@ function Bukvar:addToMainMenu(menu_items)
                     })
                 end,
             },
-        },
+        } end,
     }
 end
 

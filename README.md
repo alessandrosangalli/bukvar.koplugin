@@ -4,11 +4,14 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado: etapa 1 (consulta) pronta e atualização automática, testadas no KOReader 2026.07.1 do PC; falta testar num Kindle.** Ao tocar numa palavra russa, o popup do
-> dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em
-> português e os sentidos (português, com o inglês ao lado). Os outros dicionários instalados também passam a achar
-> palavras flexionadas (o plugin lhes dá o lema). A busca é a mesma do app, conferida palavra a palavra em 607 casos.
-> Prontos para as próximas etapas: o agendador FSRS-6 e a mescla do `bukvar.json`, idênticos aos do app.
+> **Estado:** consulta (etapa 1), palavras salvas (etapa 2) e atualização automática, testadas no KOReader
+> 2026.07.1 do PC; falta testar num Kindle. Ao tocar numa palavra russa, o popup do dicionário mostra primeiro o
+> Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
+> O botão **★ Salvar no Bukvar** guarda a palavra como flashcard (lema, tônica, significado, a frase do livro e a
+> página) no `koreader/bukvar/bukvar.json`, no mesmo formato do app; *Bukvar → Palavras salvas* lista e apaga.
+> A revisão no Kindle (etapa 3) e a sincronização com o Drive (etapa 4) vêm depois: até lá, para levar as palavras
+> ao celular, copie o `bukvar.json` pelo USB e importe no app (*Ajustes*); ele mescla sem apagar nada e traduz as
+> frases sozinho.
 
 ## Já dá para usar: o dicionário
 
@@ -32,6 +35,7 @@ aceitar o download do dicionário.
 
 No menu *Ferramentas → Bukvar*:
 
+- *Palavras salvas (N)* lista as palavras (toque numa para ver a frase ou apagar);
 - *Mostrar o Bukvar no dicionário* liga e desliga a consulta;
 - *Atualizações → Procurar atualização agora* (liga o Wi-Fi se precisar), *Procurar atualizações sozinho* (liga e
   desliga a checagem diária) e *Baixar o dicionário de novo*;
@@ -44,7 +48,7 @@ Sem Wi-Fi no aparelho, dá para instalar o dicionário à mão:
 [`bukvar-dict.zip`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v2/bukvar-dict.zip),
 descompactado em `koreader/bukvar/bukvar-dict.sqlite`.
 
-Nas próximas etapas, as palavras salvas ficarão em `koreader/bukvar/bukvar.json`, no
+As palavras salvas ficam em `koreader/bukvar/bukvar.json`, no
 [formato do app](https://github.com/alessandrosangalli/bukvar/blob/main/docs/DADOS.md).
 
 ## Plano
@@ -84,6 +88,11 @@ os resultados e um print de cada popup.
 ```sh
 spec/e2e.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite   # pasta do koreader-linux-x86_64-*.tar.xz
 ```
+
+`spec/e2e-save.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite` faz um toque longo de verdade em
+palavras do texto, aperta *★ Salvar no Bukvar* e confere o `bukvar.json` (frase, página, sem duplicata). O arquivo que
+os testes gravam (`spec/koreader_bukvar.json`) também é testado no app (`src/lib/koreader.test.ts`), pelo leitor de
+dados e pela mescla do próprio app.
 
 `spec/e2e-update.sh ~/koreader-teste/lib/koreader` testa o atualizador do mesmo jeito, com a internet: instala o
 plugin fingindo ser a versão 0.0.1 e sem dicionário, aceita os diálogos e confere que ele se atualizou para o Release

@@ -11,6 +11,7 @@
 package.path = "./?.lua;./spec/?.lua;" .. package.path
 local json = require("json")
 local srs = require("bukvar_srs")
+local Srs = srs
 
 local tz = os.getenv("TZ")
 local failures, checks = 0, 0
@@ -271,6 +272,110 @@ do
     end
 end
 
+-- -------------------------------------------------- palavras salvas (bukvar_store.lua)
+do
+    local ok, sqlite = pcall(require, "sqlite_ffi")
+    local Store = require("bukvar_store")
+    local codec = { decode = json.decode, encode = json.encode }
+    local n = 0
+    local function uid() n = n + 1; return ("id%04d"):format(n) end
+
+    -- frase em volta: os mesmos resultados do sentenceAround do app (src/lib/pdfText.ts)
+    local frases = {
+        { "Мы стали читать", "книги", "о старом замке. Она сказала, что ещё не видела", "Мы стали читать книги о старом замке." },
+        { "старом замке. Она", "сказала,", "что ещё не видела Москвы. Потом", "Она сказала, что ещё не видела Москвы." },
+        { "Смотри", "рис.", "5 и т. е. дальше. Конец", "Смотри рис. 5 и т. е. дальше." },
+        { "Это было (см. рис. 3)", "интересно", "для всех… Потом пришёл", "Это было (см. рис. 3) интересно для всех…" },
+        { "", "Начало", "текста без точки", "Начало текста без точки" },
+        { "Он спросил: «Где ты?» Она", "ответила", "«Здесь». И ушла", "» Она ответила «Здесь»." },
+        { "в 1990 г. он", "переехал", "в Москву! Там", "в 1990 г. он переехал в Москву!" },
+    }
+    for i, f in ipairs(frases) do eq("frase " .. i, Store.sentenceAround(f[1], f[2], f[3]), f[4]) end
+    -- como o KOReader entrega o contexto: espaços nas pontas e a vírgula da palavra no começo do `after`
+    eq("frase do KOReader", Store.sentenceAround("старом замке. Она ", "сказала", ", что ещё не видела Москвы. Потом "),
+        "Она сказала, что ещё не видела Москвы.")
+    eq("frase do KOReader 2", Store.sentenceAround("Мы стали читать ", "книги", " о старом замке. Она"),
+        "Мы стали читать книги о старом замке.")
+
+    -- salvar, duplicata, apagar
+    local d = Store.emptyData()
+    local id1, dup1 = Store.saveWord(d, { lemma = "книга", form = "книги", stressed = "кни́га", meaning = "livro",
+        sentence = "Мы стали читать книги.", page = 3 }, 1000, uid)
+    eq("salvar: id", id1, "id0001")
+    eq("salvar: novo", dup1, false)
+    local w = d.words[id1]
+    eq("salvar: srs novo", w.srs.state, "new")
+    eq("salvar: created", w.created, 1000)
+    eq("salvar: updated", w.updated, 1000)
+    eq("salvar: sem tradução da frase", w.sentencePt, nil)
+    local id2, dup2 = Store.saveWord(d, { lemma = "книга", form = "книгу" }, 2000, uid)
+    eq("duplicata: mesmo id", id2, id1)
+    eq("duplicata: avisa", dup2, true)
+    local id3 = Store.saveWord(d, { lemma = "книга", form = "книга", bookId = "b1" }, 3000, uid)
+    eq("outro livro: nova palavra", id3 ~= id1, true)
+    d.reviews.r1 = { id = "r1", wordId = id1, ts = 1, grade = 3, wasNew = true, before = Srs.newSrs(), updated = 1 }
+    Store.deleteWord(d, id1, 5000)
+    eq("apagar: lápide", d.words[id1].deleted, true)
+    eq("apagar: updated", d.words[id1].updated, 5000)
+    eq("apagar: respostas também", d.reviews.r1.deleted, true)
+    eq("apagar: lista", #Store.liveWords(d), 1)
+    local id4, dup4 = Store.saveWord(d, { lemma = "книга", form = "книги" }, 6000, uid)
+    eq("depois de apagar, salva de novo", dup4, false)
+    eq("depois de apagar, outro id", id4 ~= id1, true)
+
+    -- arquivo: ausente, ida e volta, estragado
+    local tmp = os.tmpname()
+    os.remove(tmp)
+    local e = Store.load(tmp, codec)
+    eq("arquivo ausente: dados vazios", e and e.app, "bukvar")
+    eq("gravar", Store.save(tmp, d, codec), true)
+    local back = Store.load(tmp, codec)
+    eq("ida e volta: palavra", back.words[id4] and back.words[id4].lemma, "книга")
+    eq("ida e volta: lápide", back.words[id1] and back.words[id1].deleted, true)
+    eq("ida e volta: settings", back.settings.newLimit, 20)
+    local f = io.open(tmp, "wb"); f:write("{ estragado"); f:close()
+    local bad, err = Store.load(tmp, codec)
+    eq("arquivo estragado: não lê", bad, nil)
+    eq("arquivo estragado: erro", err ~= nil, true)
+    local upd = Store.update(tmp, codec, function() return "mudou" end)
+    eq("arquivo estragado: não sobrescreve", upd, nil)
+    f = io.open(tmp, "rb"); eq("arquivo estragado: continua igual", f:read("*a"), "{ estragado"); f:close()
+    os.remove(tmp)
+
+    -- palavra a partir da busca, com suas traduções (mine) valendo mais que o dicionário
+    if ok then
+        local bd = require("bukvar_dict")
+        local conn = sqlite.open("spec/mini-dict.sqlite")
+        local dict = bd.new(conn, json.decode)
+        local dd = Store.emptyData()
+        local r = dict:lookup("сказал")
+        local nw = Store.wordFromLookup(dd, "сказал", r, "Она сказала, что ещё не видела Москвы.", 7, nil)
+        eq("da busca: lema", nw.lemma, "сказать")
+        eq("da busca: forma", nw.form, "сказал")
+        eq("da busca: tônica do lema", nw.stressed, "сказа́ть")
+        eq("da busca: significado", nw.meaning, "dizer, dizer")
+        eq("da busca: página", nw.page, 7)
+        dd.mine["word:сказать"] = { kind = "word", key = "сказать", text = "falar (minha)", updated = 1 }
+        dd.mine["sentence:она сказала, что еще не видела москвы."] =
+            { kind = "sentence", key = "x", text = "Ela disse que ainda não tinha visto Moscou.", updated = 1 }
+        nw = Store.wordFromLookup(dd, "сказал", r, "Она сказала, что ещё не видела Москвы.", 7, nil)
+        eq("da busca: minha tradução da palavra", nw.meaning, "falar (minha)")
+        eq("da busca: minha tradução da frase", nw.sentencePt, "Ela disse que ainda não tinha visto Moscou.")
+        -- o arquivo que o app lê nos testes dele (src/lib/__fixtures__/koreader_bukvar.json)
+        local sample = Store.emptyData()
+        Store.saveWord(sample, Store.wordFromLookup(sample, "сказал", r, "Она сказала, что ещё не видела Москвы.", 7, nil),
+            1797000000000, function() return "k0ead0000001" end)
+        local r2 = dict:lookup("книги")
+        Store.saveWord(sample, Store.wordFromLookup(sample, "книги", r2, nil, nil, nil), 1797000001000,
+            function() return "k0ead0000002" end)
+        Store.saveWord(sample, { lemma = "замок", form = "замке" }, 1797000002000, function() return "k0ead0000003" end)
+        Store.deleteWord(sample, "k0ead0000003", 1797000003000)
+        Store.save("spec/koreader_bukvar.json", sample, codec)
+        conn:close()
+    end
+    print("bukvar_store: salvar, duplicata, apagar, arquivo, frase (igual ao app)")
+end
+
 -- -------------------------------------------------- main.lua com imitações do KOReader
 -- Confere a ligação com o ReaderDictionary sem o KOReader: resultado do Bukvar no topo, troca do "sem resultados",
 -- HTML devolvido antes de mostrar, lemas para os outros dicionários e o interruptor do menu.
@@ -371,11 +476,13 @@ do
 
         local items = {}
         plugin:addToMainMenu(items)
-        items.bukvar.sub_item_table[1].callback()
+        local sub = items.bukvar.sub_item_table_func()
+        eq("main: menu começa pelas palavras salvas", sub[1].text_func ~= nil, true)
+        sub[2].callback()
         eq("main: desligado pelo menu", plugin:isEnabled(), false)
         res = rd:startSdcv("стали", nil, false)
         eq("main: desligado não mexe nos resultados", res[1].no_result, true)
-        items.bukvar.sub_item_table[1].callback()
+        sub[2].callback()
         eq("main: religado", plugin:isEnabled(), true)
         eq("main: patch só uma vez", (function() plugin:patchDictionary(); return rd._bukvar_patched end)(), true)
         print("main.lua: ligação com o ReaderDictionary (imitado)")
