@@ -9,9 +9,8 @@ revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android),
 > Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em português e os sentidos.
 > O botão **★ Salvar no Bukvar** guarda a palavra como flashcard (lema, tônica, significado, a frase do livro e a
 > página) no `koreader/bukvar/bukvar.json`, no mesmo formato do app; *Bukvar → Palavras salvas* lista e apaga.
-> A revisão no Kindle (etapa 3) e a sincronização com o Drive (etapa 4) vêm depois: até lá, para levar as palavras
-> ao celular, copie o `bukvar.json` pelo USB e importe no app (*Ajustes*); ele mescla sem apagar nada e traduz as
-> frases sozinho.
+> Próximo passo: a revisão dos flashcards no próprio Kindle (etapa 3). Não há sincronização com o celular: o
+> baralho do Kindle é independente (se precisar, copie o `bukvar.json` pelo USB e importe no app, em *Ajustes*).
 
 ## Já dá para usar: o dicionário
 
