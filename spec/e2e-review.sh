@@ -21,5 +21,6 @@ done
 cat "$OUT/reviewtest.txt"
 grep -q "^para agora: 3$" "$OUT/reviewtest.txt"
 grep -q "^depois de desfazer: книга estado new$" "$OUT/reviewtest.txt"
+grep -q "^verso de книга ipa \[ˈknʲiɡə\]$" "$OUT/reviewtest.txt"
 grep -q "^para agora no fim: 0$" "$OUT/reviewtest.txt"
 echo "ok: revisão completa (prints em $OUT)"

@@ -34,6 +34,7 @@ local CSS = [[
 body { text-align: center; }
 .tag { font-size: 0.8em; color: #333; }
 .big { font-size: 2.2em; font-weight: bold; margin: 0.3em 0; }
+.ipa { font-size: 1.1em; color: #333; margin-top: -0.2em; }
 .ctx { font-size: 1.05em; margin-top: 0.6em; }
 .back { margin-top: 1.2em; border-top: 1px solid #000; padding-top: 0.8em; }
 .meaning { font-size: 1.25em; }
@@ -64,10 +65,30 @@ local function marked(sentence, form)
     end
 end
 
---- HTML do cartão (frente e, se `shown`, verso).
-local function cardHtml(d, card, shown)
+--[[--
+A pronúncia (IPA) da palavra do cartão, pelo dicionário: a mesma do popup (`Dict.view(...).headIpa`). Só vale
+se a tônica do dicionário for a do cartão; sem dicionário (ou na versão 1, sem IPA), nil.
+]]
+local function cardIpa(dict, card)
+    if not dict then return nil end
+    local ok, ipa = pcall(function()
+        local r = dict:lookup(card.lemma)
+        local v = Dict.view(card.lemma, r)
+        if card.stressed and Dict.lower(v.head) ~= Dict.lower(card.stressed) then return nil end
+        return v.headIpa
+    end)
+    if not ok then
+        logger.warn("bukvar: IPA do cartão", ipa)
+        return nil
+    end
+    return ipa
+end
+
+--- HTML do cartão (frente e, se `shown`, verso com a IPA embaixo da palavra).
+local function cardHtml(d, card, shown, ipa)
     local h = { '<div class="tag">' .. esc(TAG[card.srs.state] or "") .. "</div>" }
     h[#h + 1] = '<div class="big">' .. esc(card.stressed or card.lemma) .. "</div>"
+    if shown and ipa then h[#h + 1] = '<div class="ipa">' .. esc(ipa) .. "</div>" end
     if card.sentence then h[#h + 1] = '<div class="ctx">' .. marked(card.sentence, card.form) .. "</div>" end
     if shown then
         local mine = Store.getMine(d, "word", card.lemma)
@@ -153,7 +174,10 @@ function ReviewScreen:build()
             { text = _("Fechar"), callback = function() self:onClose() end },
         } }
     else
-        body = cardHtml(self.data, self.card, self.shown)
+        local ipa
+        if self.shown then ipa = cardIpa(self.plugin.getDict(), self.card) end
+        self.ipa = ipa
+        body = cardHtml(self.data, self.card, self.shown, ipa)
         if self.shown then
             local p = Queue.preview(self.data, self.card, now)
             local row = {}
@@ -238,6 +262,7 @@ end
 
 return function(Bukvar)
     Bukvar.ReviewScreen = ReviewScreen
+    Bukvar.cardIpa = cardIpa
 
     function Bukvar:showReview()
         local screen = ReviewScreen:new{ plugin = Bukvar }

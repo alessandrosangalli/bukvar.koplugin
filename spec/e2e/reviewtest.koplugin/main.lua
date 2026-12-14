@@ -23,7 +23,7 @@ function Driver:onReaderReady()
         local scr = b:showReview()
         local steps = {
             function() w("frente:", scr.card and scr.card.lemma or "nada"); Screen:shot(out .. "/1-frente.png"); scr:show() end,
-            function() Screen:shot(out .. "/2-verso.png"); w("verso de", scr.card.lemma); scr:grade(3) end,
+            function() Screen:shot(out .. "/2-verso.png"); w("verso de", scr.card.lemma, "ipa", scr.ipa or "nenhuma"); scr:grade(3) end,
             function() w("depois de Bom, próximo:", scr.card and scr.card.lemma or "nada"); scr:undo() end,
             function() w("depois de desfazer:", scr.card and scr.card.lemma or "nada", "estado", scr.card and scr.card.srs.state or "?") end,
         }
