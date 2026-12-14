@@ -146,7 +146,9 @@ Dict.__index = Dict
 --- como um sentinela, os dois são tratados como ausente).
 function M.new(conn, decode)
     local self = setmetatable({ conn = conn, decode = decode }, Dict)
-    self.qForms = conn:prepare("SELECT lemma_key, stressed, tags FROM forms WHERE key = ? ORDER BY rank")
+    -- a coluna ipa existe desde a versão 2 do dicionário; nas anteriores, a pronúncia fica de fora
+    local ok, stmt = pcall(conn.prepare, conn, "SELECT lemma_key, stressed, tags, ipa FROM forms WHERE key = ? ORDER BY rank")
+    self.qForms = ok and stmt or conn:prepare("SELECT lemma_key, stressed, tags FROM forms WHERE key = ? ORDER BY rank")
     self.qEntries = conn:prepare("SELECT stressed, pos, ipa, audio, senses FROM entries WHERE key = ? ORDER BY rowid")
     return self
 end
@@ -196,13 +198,18 @@ Busca uma palavra como o app: `{word, stressed, analyses = {{lemma, stressed, gr
 function Dict:lookup(raw)
     local word = stripDashes(trim(raw))
     local k = M.key(word)
-    local stressed
+    local stressed, ipa
     local analyses = {}
     for _, f in ipairs(self:rows(self.qForms, k)) do
         local lemma = f[1] or k
         if lemma == "" then lemma = k end
         local formStressed = f[2] or k
-        if not stressed and hasAcute(formStressed) then stressed = formStressed end
+        local formIpa = str(f[4])
+        if not stressed and hasAcute(formStressed) then
+            stressed = formStressed
+            ipa = formIpa -- a pronúncia da mesma análise que deu a tônica
+        end
+        ipa = ipa or formIpa
         local sets = M.tagSets(self.decode(f[3] or "[]") or {})
         local grammar = {}
         for _, s in ipairs(sets) do
@@ -234,7 +241,7 @@ function Dict:lookup(raw)
             if M.key(e.stressed) == k then stressed = e.stressed; break end
         end
     end
-    return { word = word, stressed = stressed, analyses = analyses, entries = entries }
+    return { word = word, stressed = stressed, ipa = ipa, analyses = analyses, entries = entries }
 end
 
 --- Significado curto para salvar no vocabulário: as três primeiras acepções em português.
@@ -262,6 +269,9 @@ function M.view(word, r)
     if mainEntry and mainEntry.lemma == mainLemma then lemmaStressed = mainEntry.stressed
     else lemmaStressed = a0 and a0.stressed or mainLemma end
     local showLemma = a0 ~= nil and M.key(lemmaStressed) ~= M.key(head)
+    -- pronúncia: a do Wiktionary quando a forma é o próprio verbete (mesma tônica), senão a gerada
+    local headIpa = r.ipa
+    if mainEntry and mainEntry.ipa and M.lower(mainEntry.stressed) == M.lower(head) then headIpa = mainEntry.ipa end
     local pos = mainEntry and (M.POS_PT[mainEntry.pos] or mainEntry.pos) or nil
     local grammar = a0 and a0.grammar or {}
     local g0 = grammar[1]
@@ -280,7 +290,7 @@ function M.view(word, r)
         if M.key(l) ~= mainLemma and not seen[l] then seen[l] = true; others[#others + 1] = l end
     end
     return {
-        mainLemma = mainLemma, mainEntry = mainEntry, head = head, lemmaStressed = lemmaStressed,
+        mainLemma = mainLemma, mainEntry = mainEntry, head = head, headIpa = headIpa, lemmaStressed = lemmaStressed,
         showLemma = showLemma, chips = chips, alsoGrammar = also, otherLemmas = others,
         meaning = mainEntry and M.shortMeaning(mainEntry) or "",
     }
@@ -308,6 +318,7 @@ ol { margin-top: 0.2em; padding-left: 1.4em; }
 function M.html(word, r)
     local v = M.view(word, r)
     local h = { '<div class="head">' .. esc(v.head) .. "</div>" }
+    if v.headIpa then h[#h + 1] = '<div class="ipa">' .. esc(v.headIpa) .. "</div>" end
     if v.showLemma then
         h[#h + 1] = '<div class="lemma">forma de dicionário: <b>' .. esc(v.lemmaStressed) .. "</b></div>"
     end

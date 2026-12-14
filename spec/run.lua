@@ -186,6 +186,7 @@ do
             local r, e = dict:lookup(c.input), c.lookup
             eq(w .. " word", r.word, e.word)
             eqCase(w .. " stressed", r.stressed, e.stressed)
+            eq(w .. " ipa", r.ipa, e.ipa)
             eq(w .. " #analyses", #r.analyses, #e.analyses)
             for i, ea in ipairs(e.analyses) do
                 local a = r.analyses[i] or { grammar = {} }
@@ -211,6 +212,7 @@ do
                 eq(w .. " view." .. f, v[f], ev[f])
             end
             eqCase(w .. " view.head", v.head, ev.head)
+            eq(w .. " view.headIpa", v.headIpa, ev.headIpa)
             list(w .. " view.chips", v.chips, ev.chips)
             list(w .. " view.alsoGrammar", v.alsoGrammar, ev.alsoGrammar)
             list(w .. " view.otherLemmas", v.otherLemmas, ev.otherLemmas)

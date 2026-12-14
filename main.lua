@@ -6,7 +6,7 @@ do Bukvar (tônica da forma, gramática em português, forma de dicionário e se
 instalados. O plugin também passa ao KOReader as formas de dicionário (lemas) da palavra, para os outros
 dicionários acharem palavras flexionadas.
 
-O dicionário é o `bukvar-dict.sqlite` do app (Release `dicionario-v1` do repositório bukvar), em
+O dicionário é o `bukvar-dict.sqlite` do app (Release `dicionario-v2` do repositório bukvar), em
 `koreader/bukvar/bukvar-dict.sqlite`. A busca (`bukvar_dict.lua`) é testada contra o app em spec/run.lua.
 
 @module koplugin.bukvar
@@ -25,7 +25,7 @@ local BukvarDict = require("bukvar_dict")
 
 local SETTING_ENABLED = "bukvar_lookup_enabled"
 local DICT_NAME = "Bukvar"
-local DICT_URL = "https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v1/bukvar-dict.sqlite.gz"
+local DICT_URL = "https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v2/bukvar-dict.sqlite.gz"
 
 local Bukvar = WidgetContainer:extend{
     name = "bukvar",

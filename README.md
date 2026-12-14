@@ -5,7 +5,7 @@ o leitor de russo: tônica, gramática e significado ao tocar numa palavra, pala
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
 > **Estado: etapa 1 (consulta) pronta, testada no KOReader 2026.07.1 do PC; falta testar num Kindle.** Ao tocar numa palavra russa, o popup do
-> dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica, a forma de dicionário, a gramática em
+> dicionário do KOReader mostra primeiro o Bukvar: a palavra com a tônica e a pronúncia (IPA), a forma de dicionário, a gramática em
 > português e os sentidos (português, com o inglês ao lado). Os outros dicionários instalados também passam a achar
 > palavras flexionadas (o plugin lhes dá o lema). A busca é a mesma do app, conferida palavra a palavra em 607 casos.
 > Prontos para as próximas etapas: o agendador FSRS-6 e a mescla do `bukvar.json`, idênticos aos do app.
@@ -28,8 +28,8 @@ git clone https://github.com/alessandrosangalli/bukvar.koplugin.git koreader/plu
 ```
 
 Depois, o dicionário: baixe
-[`bukvar-dict.sqlite.gz`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v1/bukvar-dict.sqlite.gz)
-(38 MB), descompacte (fica com ~200 MB) e copie para `koreader/bukvar/bukvar-dict.sqlite` (no Kindle,
+[`bukvar-dict.sqlite.gz`](https://github.com/alessandrosangalli/bukvar/releases/download/dicionario-v2/bukvar-dict.sqlite.gz)
+(44 MB), descompacte (fica com ~220 MB) e copie para `koreader/bukvar/bukvar-dict.sqlite` (no Kindle,
 `/mnt/us/koreader/bukvar/bukvar-dict.sqlite`). Reinicie o KOReader. O menu *Ferramentas → Bukvar → Sobre* diz se o
 dicionário foi achado, e *Mostrar o Bukvar no dicionário* liga e desliga a consulta.
 
