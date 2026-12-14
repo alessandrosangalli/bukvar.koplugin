@@ -142,6 +142,13 @@ function Bukvar:patchDictionary()
     end
 
     rd.showDict = function(this, word, results, ...)
+        -- Sem nenhum dicionário instalado (ou todos desligados), o ReaderDictionary mostra um aviso direto, sem
+        -- passar pelo startSdcv: aqui o Bukvar entra no lugar do aviso.
+        if type(results) == "table" and results[1] and results[1].no_result and not results.lookup_cancelled
+            and not results[1].lookup_cancelled and plugin:isEnabled() then
+            local ours = plugin:lookupResult(word)
+            if ours then results = { ours } end
+        end
         if type(results) == "table" then
             for _, r in ipairs(results) do
                 if r.bukvar_html then

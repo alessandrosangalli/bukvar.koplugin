@@ -296,6 +296,17 @@ do
         eq("main: HTML com a tônica", shown[1].definition:find("кни́ги", 1, true) ~= nil, true)
         eq("main: HTML com o sentido", shown[1].definition:find("livro", 1, true) ~= nil, true)
 
+        -- sem dicionários instalados: o ReaderDictionary chama showDict direto com um aviso
+        local nope = { { dict = "Not available", word = "сказал", definition = "There are no enabled dictionaries.",
+            no_result = true, lookup_cancelled = false } }
+        _, shown = rd:showDict("сказал", nope)
+        eq("main: sem dicionários, Bukvar no lugar do aviso", shown[1].dict, "Bukvar")
+        eq("main: sem dicionários, com HTML", shown[1].is_html, true)
+        local cancelled = { { dict = "Not available", word = "книги", definition = "interrupted", no_result = true,
+            lookup_cancelled = true } }
+        _, shown = rd:showDict("книги", cancelled)
+        eq("main: busca interrompida fica como estava", shown[1].dict, "Not available")
+
         res = rd:startSdcv("стали", nil, false)
         eq("main: troca o 'sem resultados'", #res, 1)
         eq("main: troca o 'sem resultados' (dict)", res[1].dict, "Bukvar")

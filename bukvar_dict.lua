@@ -296,7 +296,6 @@ M.CSS = [[
 .head { font-size: 1.4em; font-weight: bold; }
 .lemma { margin-top: 0.1em; }
 .chips { margin-top: 0.3em; }
-.chip { border: 1px solid #000; padding: 0 0.3em; margin-right: 0.2em; }
 .alt { color: #444; font-size: 0.9em; margin-top: 0.2em; }
 .entry { margin-top: 0.6em; }
 .ipa { color: #444; }
@@ -312,9 +311,10 @@ function M.html(word, r)
         h[#h + 1] = '<div class="lemma">forma de dicionário: <b>' .. esc(v.lemmaStressed) .. "</b></div>"
     end
     if #v.chips > 0 then
+        -- etiquetas separadas por "·" (o HTML do popup do KOReader não desenha bordas em <span>)
         local c = {}
-        for _, g in ipairs(v.chips) do c[#c + 1] = '<span class="chip">' .. esc(g) .. "</span>" end
-        h[#h + 1] = '<div class="chips">' .. table.concat(c, " ") .. "</div>"
+        for _, g in ipairs(v.chips) do c[#c + 1] = esc(g) end
+        h[#h + 1] = '<div class="chips">' .. table.concat(c, " · ") .. "</div>"
     end
     if #v.alsoGrammar > 0 then
         h[#h + 1] = '<div class="alt">ou também: ' .. esc(table.concat(v.alsoGrammar, " · ")) .. "</div>"
