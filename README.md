@@ -4,7 +4,7 @@ Plugin do [KOReader](https://github.com/koreader/koreader) para o [Bukvar](https
 o leitor de russo: tônica, gramática e significado ao tocar numa palavra, palavras salvas como flashcards (FSRS-6) e
 revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android), usando o mesmo `bukvar.json` do app.
 
-> **Estado:** consulta, palavras salvas, revisão dos flashcards, sincronização com o Google Drive e atualização
+> **Estado:** consulta, palavras salvas, revisão dos flashcards, palavras sublinhadas na página, sincronização com o Google Drive e atualização
 > automática, testadas no KOReader 2026.07.1 do PC (o Drive, contra um Google falso); falta testar num Kindle.
 >
 > - Ao tocar numa palavra russa, o popup do dicionário mostra primeiro o Bukvar: a palavra com a tônica e a
@@ -23,6 +23,11 @@ revisão no próprio e-reader (Kindle com jailbreak, Kobo, PocketBook, Android),
 >   sozinho logo depois de salvar uma palavra e ao abrir e fechar a revisão; o que ficou pendente (salvo sem Wi-Fi)
 >   vai quando o Kindle dorme ou se fecha um livro com o Wi-Fi ligado. No menu, *Sincronizar agora*.
 >   O app traduz no celular as frases das palavras que vieram do Kindle.
+> - **Palavras do baralho sublinhadas na página**, em qualquer forma (`книгу` aparece marcada se `книга` está no
+>   baralho), em EPUB, FB2, HTML e PDF: pontilhado para as novas e as que você está aprendendo, traço cinza para as
+>   em revisão; as já aprendidas (intervalo de 21 dias ou mais) ficam sem traço. Ao tocar numa delas, o popup diz o
+>   estado do cartão ("No seu baralho: em revisão · volta em 3 dias"). Liga e desliga em *Sublinhar palavras do
+>   baralho*. Com o dicionário de antes do índice `ix_fl` também funciona, só que mais devagar nas primeiras páginas.
 
 ## Já dá para usar: o dicionário
 
@@ -50,6 +55,7 @@ No menu *Ferramentas → Bukvar*:
 - *Palavras salvas (N)* lista as palavras (toque numa para ver a frase ou apagar);
 - *Palavras novas por dia* (padrão 20, como no app);
 - *Mostrar o Bukvar no dicionário* liga e desliga a consulta;
+- *Sublinhar palavras do baralho* liga e desliga o sublinhado nas páginas;
 - *Atualizações → Procurar atualização agora* (liga o Wi-Fi se precisar), *Procurar atualizações sozinho* (liga e
   desliga a checagem diária) e *Baixar o dicionário de novo*;
 - *Sobre* diz onde está o dicionário.
@@ -118,6 +124,12 @@ memória, prévia dos botões e 258 respostas.
 Google falso local (`spec/fake_google.py`): entra com o código, salva uma palavra e sincroniza, recebe uma palavra
 "do celular" ao abrir a revisão e confere que a resposta foi para o Drive. A parte pura (login, renovação do token,
 arquivo apagado ou estragado no Drive, mescla nos dois sentidos) está em `spec/run.lua`.
+
+`spec/e2e-marks.sh ~/koreader-teste/lib/koreader ~/caminho/bukvar-dict.sqlite` põe três palavras no baralho
+(aprendendo, em revisão e aprendida), abre `spec/e2e/teste.html` e `spec/e2e/teste.pdf` e confere o que foi
+sublinhado e com que traço, que uma palavra salva depois passa a ser sublinhada e a linha "No seu baralho" do popup.
+Passa com o dicionário com o índice `ix_fl` e com o de antes (o teste diz qual caminho usou). As regras
+(`bukvar_marks.lua`: categorias, formas de dois lemas, baralho que muda) estão em `spec/run.lua`.
 
 `spec/e2e-update.sh ~/koreader-teste/lib/koreader` testa o atualizador do mesmo jeito, com a internet: instala o
 plugin fingindo ser a versão 0.0.1 e sem dicionário, aceita os diálogos e confere que ele se atualizou para o Release

@@ -457,6 +457,7 @@ div, li, ol { text-align: left; }
 .alt { color: #444; font-size: 0.9em; margin-top: 0.2em; }
 .entry { margin-top: 0.6em; }
 .ipa { color: #444; }
+.deck { font-size: 0.85em; margin-bottom: 0.4em; }
 .en { color: #555; font-size: 0.85em; }
 ol { margin-top: 0.2em; padding-left: 1.4em; }
 ]]

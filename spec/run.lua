@@ -690,6 +690,105 @@ do
     print("bukvar_gdrive / bukvar_sync: login por código, Drive, mesclagem nos dois sentidos")
 end
 
+-- -------------------------------------------------- palavras do baralho sublinhadas (bukvar_marks.lua)
+do
+    local Marks = require("bukvar_marks")
+    local function word(lemma, srs, extra)
+        local w = { lemma = lemma, srs = srs }
+        for k, v in pairs(extra or {}) do w[k] = v end
+        return w
+    end
+    eq("marks: nova", Marks.category(word("книга", { state = "new" })), "learning")
+    eq("marks: sem srs", Marks.category(word("книга")), "learning")
+    eq("marks: reaprendendo", Marks.category(word("книга", { state = "relearning", ivl = 30 })), "learning")
+    eq("marks: revisão", Marks.category(word("книга", { state = "review", ivl = 20 })), "young")
+    eq("marks: aprendida", Marks.category(word("книга", { state = "review", ivl = 21 })), "mature")
+
+    local deck = Marks.deckIndex({
+        a = word("Кни́га", { state = "review", ivl = 40 }),
+        b = word("книга", { state = "learning" }),                       -- mesmo lema: manda o mais atrasado
+        c = word("сталь", { state = "review", ivl = 3 }),
+        d = word("замок", { state = "new" }, { deleted = true }),          -- apagada
+        e = word("Мы стали читать.", { state = "new" }, { kind = "sentence" }), -- cartão de frase
+    })
+    eq("marks: chave sem acento", deck["книга"] ~= nil, true)
+    eq("marks: mais atrasado manda", deck["книга"].cat, "learning")
+    eq("marks: apagada fica de fora", deck["замок"], nil)
+    eq("marks: frase fica de fora", deck["мы стали читать."], nil)
+
+    eq("marks: core pontuação", Marks.core("«книги»,"), "книги")
+    eq("marks: core hífen", Marks.core("(каким-то)"), "каким-то")
+    eq("marks: core acento no fim", Marks.core("кни́ги."), "кни́ги")
+    eq("marks: core latino", Marks.core("hello"), nil)
+
+    -- com o índice ix_fl: dicionário imitado
+    local formsOf = { ["книга"] = { "книги", "книгу", "книга" }, ["сталь"] = { "стали", "сталью" },
+        ["стать"] = { "стали", "стал" } }
+    local queries = 0
+    local fake = { prepare = function(_, sql)
+        local st = { rows = {}, i = 0 }
+        function st:step()
+            if sql:find("sqlite_master", 1, true) then
+                if self.i == 0 then self.i = 1; return { 1 } end
+                return nil
+            end
+            self.i = self.i + 1
+            local r = self.rows[self.i]
+            return r and { r } or nil
+        end
+        function st:reset() self.i = 0 end
+        function st:clearbind() end
+        function st:bind1(_, k) queries = queries + 1; self.rows = formsOf[k] or {} end
+        function st:close() end
+        return st
+    end }
+    local m = Marks.newMatcher(fake)
+    eq("marks: índice achado", m.complete, true)
+    m:setDeck(deck)
+    eq("marks: forma flexionada", (m:match("книгу,")), deck["книга"])
+    eq("marks: maiúscula e ё", select(2, m:match("Книги")), "книга")
+    eq("marks: homógrafo do baralho", select(2, m:match("стали")), "сталь")
+    eq("marks: fora do baralho", m:match("читать"), nil)
+    local before = queries
+    m:match("читать"); m:match("книги")
+    eq("marks: página sem SQLite", queries, before)
+    -- stать entra com traço mais forte: стали passa para ele; sai do baralho, volta para сталь
+    local deck2 = {}
+    for k, v in pairs(deck) do deck2[k] = v end
+    deck2["стать"] = { cat = "learning", word = word("стать") }
+    m:setDeck(deck2)
+    eq("marks: só carrega o lema novo", queries, before + 1)
+    eq("marks: forma de dois lemas, traço mais forte", select(2, m:match("стали")), "стать")
+    m:setDeck(deck)
+    eq("marks: lema removido", select(2, m:match("стали")), "сталь")
+    eq("marks: forma só do removido", m:match("стал"), nil)
+
+    -- sem o índice (dicionário de antes): pergunta ao SQLite de verdade e guarda
+    local okS, sqlite = pcall(require, "sqlite_ffi")
+    if okS then
+        local m2 = Marks.newMatcher(sqlite.open("spec/mini-dict.sqlite"))
+        eq("marks: sem índice", m2.complete, false)
+        m2:setDeck(deck)
+        eq("marks: sem índice, forma flexionada", select(2, m2:match("книги")), "книга")
+        eq("marks: sem índice, o próprio lema", select(2, m2:match("сталь")), "сталь")
+        eq("marks: sem índice, fora", m2:match("читать"), nil)
+    end
+
+    -- linha do popup
+    local now = os.time{ year = 2026, month = 12, day = 14, hour = 10 } * 1000
+    local DAY = 86400000
+    eq("marks: status nova", Marks.status(word("x", { state = "new" }), now), "No seu baralho: nova, ainda não revisada")
+    eq("marks: status atrasada", Marks.status(word("x", { state = "review", ivl = 3, due = now - 1 }), now),
+        "No seu baralho: em revisão · para revisar agora")
+    eq("marks: status hoje", Marks.status(word("x", { state = "learning", due = now + 600000 }), now),
+        "No seu baralho: aprendendo · volta hoje")
+    eq("marks: status amanhã", Marks.status(word("x", { state = "review", ivl = 1, due = now + DAY }), now),
+        "No seu baralho: em revisão · volta amanhã")
+    eq("marks: status dias", Marks.status(word("x", { state = "review", ivl = 30, due = now + 30 * DAY }), now),
+        "No seu baralho: aprendida · volta em 30 dias")
+    print("bukvar_marks: categorias, baralho, formas e linha do popup")
+end
+
 -- -------------------------------------------------- main.lua com imitações do KOReader
 -- Confere a ligação com o ReaderDictionary sem o KOReader: resultado do Bukvar no topo, troca do "sem resultados",
 -- HTML devolvido antes de mostrar, lemas para os outros dicionários e o interruptor do menu.
@@ -813,6 +912,12 @@ do
         local driveItem
         for _, it in ipairs(sub) do if it.text and it.text:find("Google Drive", 1, true) then driveItem = it end end
         eq("main: menu do Google Drive", driveItem ~= nil, true)
+        local marksItem
+        for _, it in ipairs(sub) do if it.text == "Sublinhar palavras do baralho" then marksItem = it end end
+        eq("main: menu do sublinhado", marksItem ~= nil and marksItem.checked_func(), true)
+        marksItem.callback()
+        eq("main: sublinhado desligado pelo menu", plugin:marksEnabled(), false)
+        marksItem.callback()
         eq("main: sem cliente OAuth, avisa", driveItem.sub_item_table_func()[1].enabled, false)
         toggle.callback()
         eq("main: desligado pelo menu", plugin:isEnabled(), false)

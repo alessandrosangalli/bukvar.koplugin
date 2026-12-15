@@ -112,6 +112,7 @@ return function(Bukvar)
             return
         end
         popup._bukvar_saved = true
+        if self.refreshMarks then self:refreshMarks() end -- a palavra passa a ser sublinhada na página
         local Notification = require("ui/widget/notification")
         UIManager:show(Notification:new{
             text = dup and _("Essa palavra já estava salva") or _("Palavra salva ★ — já virou flashcard"),

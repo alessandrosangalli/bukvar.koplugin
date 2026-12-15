@@ -90,6 +90,7 @@ require("bukvar_updater")(Bukvar)
 require("bukvar_words")(Bukvar)
 require("bukvar_review")(Bukvar)
 require("bukvar_driveui")(Bukvar)
+require("bukvar_marksui")(Bukvar)
 
 function Bukvar:isEnabled()
     return G_reader_settings:nilOrTrue(SETTING_ENABLED)
@@ -103,6 +104,7 @@ function Bukvar:init()
     self:patchDictionary()
     self:registerSaveButton()
     self:registerSentenceButton()
+    self:initMarks()
     self:onDispatcherRegisterActions()
     self:scheduleAutoCheck()
 end
@@ -134,6 +136,13 @@ function Bukvar:lookupResult(word)
     end
     if #r.entries == 0 and #r.analyses == 0 then return nil end
     local html = BukvarDict.html(word, r)
+    -- já está no baralho: o estado do cartão no topo
+    local keys = { BukvarDict.key(word) }
+    for _, a in ipairs(r.analyses) do keys[#keys + 1] = a.lemma end
+    local okS, status = pcall(Bukvar.deckStatus, keys)
+    if okS and status then
+        html = '<div class="deck">★ ' .. BukvarDict.esc(status) .. "</div>" .. html
+    end
     return {
         dict = DICT_NAME,
         word = r.word,
@@ -229,6 +238,7 @@ function Bukvar:addToMainMenu(menu_items)
             self:savedWordsMenuItem(),
             self:reviewMenuItems()[2],
             self:driveMenuItem(),
+            self:marksMenuItem(),
             {
                 text = _("Mostrar o Bukvar no dicionário"),
                 checked_func = function() return self:isEnabled() end,
