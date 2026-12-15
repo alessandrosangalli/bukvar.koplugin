@@ -46,7 +46,7 @@ Só uma vez, à mão: baixe `bukvar.koplugin.zip` do
 **Daí em diante, ele se atualiza sozinho.** Uma vez por dia, se o Wi-Fi estiver ligado (o plugin nunca liga o Wi-Fi
 por conta própria), ele procura uma versão nova aqui no GitHub e pergunta se pode atualizar; depois de atualizar,
 oferece reiniciar o KOReader. Do mesmo jeito, se o dicionário faltar ou for de uma versão mais velha que a esperada,
-ele oferece baixá-lo (44 MB, com barra de progresso; ocupa uns 220 MB em `koreader/bukvar/`). No primeiro uso, basta
+ele oferece baixá-lo (50 MB, com barra de progresso; ocupa uns 260 MB em `koreader/bukvar/`). No primeiro uso, basta
 aceitar o download do dicionário.
 
 No menu *Ferramentas → Bukvar*:

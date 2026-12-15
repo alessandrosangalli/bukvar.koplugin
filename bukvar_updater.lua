@@ -25,7 +25,7 @@ local Update = require("bukvar_update")
 
 local SETTING_AUTO = "bukvar_auto_update"
 local SETTING_LAST = "bukvar_update_last_check"
-local DICT_ZIP_SIZE = "44 MB"
+local DICT_ZIP_SIZE = "50 MB"
 
 local auto_checked = false -- uma checagem automática por execução (o plugin existe no leitor e no gerenciador)
 
@@ -204,9 +204,9 @@ return function(Bukvar)
         local v = Bukvar.dictVersion()
         if v and v >= Update.DICT_VERSION then return false end
         local text = v
-            and T(_("Há um dicionário novo do Bukvar (versão %1; o seu é a %2). Baixar agora? São %3 (ocupa uns 220 MB)."),
+            and T(_("Há um dicionário novo do Bukvar (versão %1; o seu é a %2). Baixar agora? São %3 (ocupa uns 260 MB)."),
                 Update.DICT_VERSION, v, DICT_ZIP_SIZE)
-            or T(_("O Bukvar precisa do dicionário. Baixar agora? São %1 (ocupa uns 220 MB)."), DICT_ZIP_SIZE)
+            or T(_("O Bukvar precisa do dicionário. Baixar agora? São %1 (ocupa uns 260 MB)."), DICT_ZIP_SIZE)
         UIManager:show(ConfirmBox:new{
             text = text,
             ok_text = _("Baixar"),
