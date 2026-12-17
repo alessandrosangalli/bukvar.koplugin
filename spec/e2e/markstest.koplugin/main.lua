@@ -19,10 +19,27 @@ local function addWord(plugin, lemma, srs)
 end
 
 local function dump(ui, tag)
-    local kind = ui.rolling and "html" or "pdf"
-    local hits = ui.rolling and ui.bukvar.marks.hits or (ui.bukvar.marks.pages[ui:getCurrentPage()] or {}).hits or {}
+    local reflow = not ui.rolling and ui.document.configurable.text_wrap == 1
+    local kind = ui.rolling and "html" or (reflow and "pdf-refluxo" or "pdf")
+    local page = not ui.rolling and ui:getCurrentPage()
+    local hits = ui.rolling and ui.bukvar.marks.hits or (ui.bukvar.marks.pages[page] or {}).hits or {}
     local list = {}
-    for _, h in ipairs(hits) do list[#list + 1] = h.text .. "=" .. h.cat end
+    for _, h in ipairs(hits) do
+        local item = h.text .. "=" .. h.cat
+        if reflow then
+            -- no refluxo, o traço tem de cair sob a palavra na página refeita: confere que o texto da caixa na tela
+            -- (o que o KOReader acha ali) é a mesma palavra
+            local r = ui.view:pageToScreenTransform(page, h.rects[1])
+            local pos = r and ui.view:screenToPageTransform({ x = r.x + r.w / 2, y = r.y + r.h / 2 })
+            local found = pos and ui.document:getWordFromPosition(pos)
+            if not r then
+                item = item .. "(fora da tela)"
+            elseif not (found and found.word == h.text) then
+                item = item .. "(na tela: " .. tostring(found and found.word) .. ")"
+            end
+        end
+        list[#list + 1] = item
+    end
     table.sort(list)
     w(kind, tag .. ":", table.concat(list, " "))
     Screen:shot(out .. "/" .. kind .. "-" .. tag .. ".png")
@@ -36,7 +53,9 @@ function Driver:onReaderReady()
     addWord(ui.bukvar, "замок", { state = "review", ivl = 5, due = now + 5 * day, reps = 3, lapses = 0, s = 5, d = 5 })
     addWord(ui.bukvar, "сказать", { state = "review", ivl = 40, due = now + 40 * day, reps = 6, lapses = 0, s = 40, d = 5 })
     ui.bukvar:refreshMarks()
-    UIManager:scheduleIn(2, function()
+    -- o refluxo refaz a página em segundo plano: espera mais antes de olhar
+    local reflow = not ui.rolling and ui.document.configurable.text_wrap == 1
+    UIManager:scheduleIn(reflow and 8 or 2, function()
         UIManager:forceRePaint()
         dump(ui, "inicio")
         local _, matcher = ui.bukvar.marksDeck()

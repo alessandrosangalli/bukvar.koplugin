@@ -111,16 +111,32 @@ return function(Bukvar)
         return hits
     end
 
-    -- PDF/DjVu: as palavras da página com as caixas em coordenadas da página.
+    -- PDF/DjVu: as palavras da página com as caixas em coordenadas da página (uma palavra pode ter mais de uma).
+    -- getTextBoxes dá sempre as caixas da página original; com o refluxo ligado (text_wrap) o que está na tela é a
+    -- página refeita pelo k2pdfopt, e as caixas têm de ser levadas para ela, como o KOReader faz com os destaques
+    -- (getPageBoxesFromPositions). Sem isso, os traços caem encolhidos no canto de cima da tela.
     function Bukvar:scanPage(matcher, page)
+        local doc = self.ui.document
+        local reflow = doc.configurable and doc.configurable.text_wrap == 1
         local hits = {}
-        local lines = self.ui.document:getTextBoxes(page) or {}
+        local lines = doc:getTextBoxes(page) or {}
         for _, line in ipairs(lines) do
             for _, w in ipairs(line) do
                 local e = w.word and matcher:match(w.word)
                 if e then
-                    hits[#hits + 1] = { rect = Geom:new{ x = w.x0, y = w.y0, w = w.x1 - w.x0, h = w.y1 - w.y0 },
-                        cat = e.cat, text = w.word }
+                    local rects
+                    if reflow then
+                        -- dois pontos dentro da palavra, na altura do meio, para não pegar a vizinha
+                        local ym, inset = (w.y0 + w.y1) / 2, math.min(1, (w.x1 - w.x0) / 4)
+                        local boxes = doc:getPageBoxesFromPositions(page,
+                            { x = w.x0 + inset, y = ym, page = page }, { x = w.x1 - inset, y = ym, page = page })
+                        rects = boxes or {}
+                    else
+                        rects = { Geom:new{ x = w.x0, y = w.y0, w = w.x1 - w.x0, h = w.y1 - w.y0 } }
+                    end
+                    if #rects > 0 then
+                        hits[#hits + 1] = { rects = rects, cat = e.cat, text = w.word }
+                    end
                 end
             end
         end
@@ -146,7 +162,19 @@ return function(Bukvar)
             return table.concat({ tostring(self.ui.document._document:getXPointer()), self.view.view_mode,
                 tostring(deckState.stamp) }, "|")
         end
-        return table.concat({ page, tostring(self.ui.document.configurable.text_wrap), tostring(deckState.stamp) }, "|")
+        local conf = self.ui.document.configurable or {}
+        local parts = { page, tostring(conf.text_wrap), tostring(deckState.stamp) }
+        if conf.text_wrap == 1 then
+            -- no refluxo a página refeita muda com fonte, margens, espaçamento, colunas...: entram todos na chave
+            local names = {}
+            for k, v in pairs(conf) do
+                if type(v) ~= "table" and type(v) ~= "function" then names[#names + 1] = k .. "=" .. tostring(v) end
+            end
+            table.sort(names)
+            parts[#parts + 1] = table.concat(names, ",")
+            parts[#parts + 1] = tostring(self.ui.dimen.w) .. "x" .. tostring(self.ui.dimen.h)
+        end
+        return table.concat(parts, "|")
     end
 
     function Bukvar:paintMarks(bb, x, y)
@@ -178,8 +206,10 @@ return function(Bukvar)
                     m.pages[page] = { key = key, hits = hits }
                 end
                 for _, h in ipairs(m.pages[page].hits) do
-                    local r = self.view:pageToScreenTransform(page, h.rect)
-                    if r then underline(bb, x, y, r, h.cat, drop) end
+                    for _, rect in ipairs(h.rects) do
+                        local r = self.view:pageToScreenTransform(page, rect)
+                        if r then underline(bb, x, y, r, h.cat, drop) end
+                    end
                 end
             end
         end

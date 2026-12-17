@@ -1,7 +1,8 @@
 #!/bin/sh
 # Teste de ponta a ponta do sublinhado das palavras do baralho num KOReader de verdade (Linux, sem janela), em
-# spec/e2e/teste.html (CRE) e spec/e2e/teste.pdf (MuPDF): palavras flexionadas casam com o lema, o traço segue o
-# estado do cartão, uma palavra salva passa a ser sublinhada e o popup diz que a palavra está no baralho.
+# spec/e2e/teste.html (CRE), spec/e2e/teste.pdf (MuPDF) e spec/e2e/teste-livro.pdf com refluxo (text_wrap): palavras
+# flexionadas casam com o lema, o traço segue o estado do cartão e fica sob a palavra certa na página refeita, uma
+# palavra salva passa a ser sublinhada e o popup diz que a palavra está no baralho.
 #
 #   spec/e2e-marks.sh ~/koreader-teste/lib/koreader /caminho/bukvar-dict.sqlite [pasta de saída]
 #
@@ -24,10 +25,19 @@ run() {
 run "$HERE/spec/e2e/teste.html"  # o primeiro início mostra um aviso sobre cores
 run "$HERE/spec/e2e/teste.html"; cp "$OUT/markstest.txt" "$OUT/html.txt"
 run "$HERE/spec/e2e/teste.pdf"; cp "$OUT/markstest.txt" "$OUT/pdf.txt"
-cat "$OUT/html.txt" "$OUT/pdf.txt"
+# PDF com refluxo (text_wrap): a página na tela é refeita, e o traço tem de seguir a palavra até lá
+rm -rf "$HERE/spec/e2e/teste-livro.sdr"
+sed -i 's/^return {$/return {\n    ["kopt_text_wrap"] = 1,/' "$H/settings.reader.lua"
+run "$HERE/spec/e2e/teste-livro.pdf"; cp "$OUT/markstest.txt" "$OUT/pdf-refluxo.txt"
+rm -rf "$HERE/spec/e2e/teste-livro.sdr"
+cat "$OUT/html.txt" "$OUT/pdf.txt" "$OUT/pdf-refluxo.txt"
 grep -q "^html inicio: замке=young книги=learning сказала=mature$" "$OUT/html.txt"
 grep -q "^html depois: .*Москвы.*=learning" "$OUT/html.txt"
 grep -q "^popup: No seu baralho: aprendendo · volta hoje$" "$OUT/html.txt"
 grep -q "^pdf inicio: замке.=young книги=learning сказала,=mature$" "$OUT/pdf.txt"
 grep -q "^pdf depois: .*Москвы.=learning" "$OUT/pdf.txt"
-echo "ok: sublinhado no HTML e no PDF, palavra nova entra, popup com o estado (prints em $OUT)"
+# no refluxo cada traço visível tem de estar sob a mesma palavra (o teste anota "(na tela: outra)" se não estiver)
+grep -q "^pdf-refluxo inicio: .*замке=young[ $]" "$OUT/pdf-refluxo.txt"
+grep -q "^pdf-refluxo depois: .*Москвы.=learning" "$OUT/pdf-refluxo.txt"
+! grep -q "(na tela:" "$OUT/pdf-refluxo.txt"
+echo "ok: sublinhado no HTML, no PDF e no PDF com refluxo, palavra nova entra, popup com o estado (prints em $OUT)"
