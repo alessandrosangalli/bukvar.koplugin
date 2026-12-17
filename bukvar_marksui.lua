@@ -111,32 +111,90 @@ return function(Bukvar)
         return hits
     end
 
+    -- PDF/DjVu com refluxo (text_wrap): o que está na tela é a página refeita pelo k2pdfopt. Levar a caixa da palavra
+    -- da página original para lá é só aproximado (o traço caía na palavra vizinha ou pegava a linha inteira). Então,
+    -- para cada palavra do baralho: leva o centro dela para a página refeita, pega as palavras da tela mais perto
+    -- dali e pergunta ao KOReader qual palavra do texto é cada uma (getWordFromPosition, o mesmo do toque na
+    -- palavra) até achar a mesma. O traço fica na caixa da palavra na tela. A conversão erra na horizontal (às vezes
+    -- a palavra está no outro canto da linha), quase nunca de linha: por isso a distância vertical pesa muito mais e
+    -- a busca percorre a linha antes das outras. Só as palavras do baralho custam consultas (~1 ms cada no PC):
+    -- perguntar por todas as da página levava quase 1 s.
+    local CANDIDATES = 16
+    function Bukvar:scanReflowedPage(matcher, page)
+        local doc = self.ui.document
+        local kopt = doc.koptinterface
+        local screenBoxes = {}
+        for _, line in ipairs(kopt:getReflowedTextBoxesFromScratch(doc, page) or {}) do
+            for _, b in ipairs(line) do screenBoxes[#screenBoxes + 1] = b end
+        end
+        local wordAt = {}  -- índice da caixa na tela → palavra do texto (consulta guardada)
+        local function wordOf(i)
+            if wordAt[i] == nil then
+                local b = screenBoxes[i]
+                local ok, wb = pcall(doc.getWordFromPosition, doc,
+                    { x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2, page = page })
+                wordAt[i] = ok and wb and wb.word or false
+            end
+            return wordAt[i]
+        end
+        local used, hits = {}, {}
+        for _, line in ipairs(doc:getTextBoxes(page) or {}) do
+            for _, w in ipairs(line) do
+                local e = w.word and matcher:match(w.word)
+                if e then
+                    local ok, r = pcall(kopt.nativeToReflowPosTransform, kopt, doc, page,
+                        { x = (w.x0 + w.x1) / 2, y = (w.y0 + w.y1) / 2, page = page })
+                    if ok and r and r.x then
+                        -- as CANDIDATES caixas mais perto, em ordem (sem ordenar a página inteira)
+                        local near = {}
+                        for i, b in ipairs(screenBoxes) do
+                            if not used[i] then
+                                local dx = math.max(b.x0 - r.x, 0, r.x - b.x1)
+                                local dy = math.max(b.y0 - r.y, 0, r.y - b.y1)
+                                local d = dx * dx + 10000 * dy * dy
+                                if #near < CANDIDATES or d < near[#near].d then
+                                    local k = #near < CANDIDATES and #near + 1 or #near
+                                    while k > 1 and near[k - 1].d > d do near[k] = near[k - 1]; k = k - 1 end
+                                    near[k] = { i = i, d = d }
+                                end
+                            end
+                        end
+                        for k = 1, math.min(CANDIDATES, #near) do
+                            local i = near[k].i
+                            if wordOf(i) == w.word then
+                                used[i] = true
+                                local b = screenBoxes[i]
+                                hits[#hits + 1] = {
+                                    rects = { Geom:new{ x = b.x0, y = b.y0, w = b.x1 - b.x0, h = b.y1 - b.y0 } },
+                                    cat = e.cat, text = w.word,
+                                }
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return hits
+    end
+
     -- PDF/DjVu: as palavras da página com as caixas em coordenadas da página (uma palavra pode ter mais de uma).
-    -- getTextBoxes dá sempre as caixas da página original; com o refluxo ligado (text_wrap) o que está na tela é a
-    -- página refeita pelo k2pdfopt, e as caixas têm de ser levadas para ela, como o KOReader faz com os destaques
-    -- (getPageBoxesFromPositions). Sem isso, os traços caem encolhidos no canto de cima da tela.
     function Bukvar:scanPage(matcher, page)
         local doc = self.ui.document
-        local reflow = doc.configurable and doc.configurable.text_wrap == 1
+        if doc.configurable and doc.configurable.text_wrap == 1 and doc.koptinterface
+            and doc.koptinterface.getReflowedTextBoxesFromScratch then
+            return self:scanReflowedPage(matcher, page)
+        end
         local hits = {}
         local lines = doc:getTextBoxes(page) or {}
         for _, line in ipairs(lines) do
             for _, w in ipairs(line) do
                 local e = w.word and matcher:match(w.word)
                 if e then
-                    local rects
-                    if reflow then
-                        -- dois pontos dentro da palavra, na altura do meio, para não pegar a vizinha
-                        local ym, inset = (w.y0 + w.y1) / 2, math.min(1, (w.x1 - w.x0) / 4)
-                        local boxes = doc:getPageBoxesFromPositions(page,
-                            { x = w.x0 + inset, y = ym, page = page }, { x = w.x1 - inset, y = ym, page = page })
-                        rects = boxes or {}
-                    else
-                        rects = { Geom:new{ x = w.x0, y = w.y0, w = w.x1 - w.x0, h = w.y1 - w.y0 } }
-                    end
-                    if #rects > 0 then
-                        hits[#hits + 1] = { rects = rects, cat = e.cat, text = w.word }
-                    end
+                    hits[#hits + 1] = {
+                        rects = { Geom:new{ x = w.x0, y = w.y0, w = w.x1 - w.x0, h = w.y1 - w.y0 } },
+                        cat = e.cat, text = w.word,
+                    }
                 end
             end
         end

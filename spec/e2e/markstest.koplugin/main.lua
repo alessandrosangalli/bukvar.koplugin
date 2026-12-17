@@ -23,22 +23,31 @@ local function dump(ui, tag)
     local kind = ui.rolling and "html" or (reflow and "pdf-refluxo" or "pdf")
     local page = not ui.rolling and ui:getCurrentPage()
     local hits = ui.rolling and ui.bukvar.marks.hits or (ui.bukvar.marks.pages[page] or {}).hits or {}
-    local list = {}
+    local list, onScreen, bad = {}, 0, 0
+    local screenH = ui.view.visible_area.h
     for _, h in ipairs(hits) do
         local item = h.text .. "=" .. h.cat
         if reflow then
-            -- no refluxo, o traço tem de cair sob a palavra na página refeita: confere que o texto da caixa na tela
-            -- (o que o KOReader acha ali) é a mesma palavra
+            -- no refluxo, cada traço na tela tem de cair sob a mesma palavra na página refeita: confere o que o
+            -- KOReader acha no meio da caixa (o mesmo que um toque ali). Traço cortado embaixo (pelo rodapé) não conta.
             local r = ui.view:pageToScreenTransform(page, h.rects[1])
-            local pos = r and ui.view:screenToPageTransform({ x = r.x + r.w / 2, y = r.y + r.h / 2 })
-            local found = pos and ui.document:getWordFromPosition(pos)
-            if not r then
-                item = item .. "(fora da tela)"
-            elseif not (found and found.word == h.text) then
-                item = item .. "(na tela: " .. tostring(found and found.word) .. ")"
+            if r and r.y + r.h <= screenH then
+                onScreen = onScreen + 1
+                local pos = ui.view:screenToPageTransform({ x = r.x + r.w / 2, y = r.y + r.h / 2 })
+                local found = pos and ui.document:getWordFromPosition(pos)
+                if not (found and found.word == h.text) then
+                    bad = bad + 1
+                    item = item .. "(na tela: " .. tostring(found and found.word) .. ")"
+                end
             end
         end
         list[#list + 1] = item
+    end
+    if reflow then
+        table.sort(list)
+        w(kind, tag .. ":", onScreen, "na tela,", bad, "erradas", (bad > 0 and table.concat(list, " ") or ""))
+        Screen:shot(out .. "/" .. kind .. "-" .. tag .. ".png")
+        return
     end
     table.sort(list)
     w(kind, tag .. ":", table.concat(list, " "))
@@ -47,6 +56,14 @@ end
 
 function Driver:onReaderReady()
     local ui = self.ui
+    if os.getenv("MARKSTEST_PREP") == "prep" then
+        -- liga o refluxo pelo menu, como a pessoa faz, e fecha: o livro passa a abrir já com o refluxo (salvo no .sdr)
+        UIManager:scheduleIn(3, function()
+            ui:handleEvent(require("ui/event"):new("ToggleReflow"))
+            UIManager:scheduleIn(5, function() log:close(); ui:onClose(); UIManager:quit() end)
+        end)
+        return
+    end
     local day = 86400000
     local now = os.time() * 1000
     addWord(ui.bukvar, "книга", { state = "learning", due = now + 600000, step = 0, reps = 1, lapses = 0 })
