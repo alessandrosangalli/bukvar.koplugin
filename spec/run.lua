@@ -847,7 +847,7 @@ do
         for name, mod in pairs(stubs) do package.loaded[name] = mod end
 
         local Bukvar = require("main")
-        local menuOwner
+        local menuOwner, saveBtn
         local rd = {
             startSdcv = function(_, word)
                 if word == "книги" then
@@ -856,6 +856,7 @@ do
                 return { { dict = "Not available", word = word, definition = "No results.", no_result = true } }
             end,
             showDict = function(_, word, results) return word, results end,
+            addToDictButtons = function(_, spec) saveBtn = spec end,
         }
         local registered
         local plugin = setmetatable({
@@ -872,6 +873,14 @@ do
         local res = rd:startSdcv("книги", nil, false)
         eq("main: Bukvar no topo", res[1].dict, "Bukvar")
         eq("main: outros dicionários depois", res[2] and res[2].dict, "Outro")
+        eq("main: fora do baralho, botão salvar aparece", saveBtn.show_func({ results = res }), true)
+        -- palavra já no baralho: mostra o estado no topo e esconde o botão salvar
+        local origDeckStatus = Bukvar.deckStatus
+        Bukvar.deckStatus = function() return "No seu baralho: nova, ainda não revisada" end
+        local resInDeck = rd:startSdcv("книги", nil, false)
+        Bukvar.deckStatus = origDeckStatus
+        eq("main: no baralho, marca bukvar_in_deck", resInDeck[1].bukvar_in_deck, true)
+        eq("main: no baralho, botão salvar escondido", saveBtn.show_func({ results = resInDeck }), false)
         -- o ReaderDictionary tira as tags de resultados que não vêm de um .ifo HTML; showDict devolve o HTML
         res[1].definition, res[1].is_html = "texto sem tags", false
         local _, shown = rd:showDict("книги", res)

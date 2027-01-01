@@ -140,7 +140,8 @@ function Bukvar:lookupResult(word)
     local keys = { BukvarDict.key(word) }
     for _, a in ipairs(r.analyses) do keys[#keys + 1] = a.lemma end
     local okS, status = pcall(Bukvar.deckStatus, keys)
-    if okS and status then
+    local in_deck = okS and status and true or false
+    if in_deck then
         html = '<div class="deck">★ ' .. BukvarDict.esc(status) .. "</div>" .. html
     end
     return {
@@ -150,6 +151,7 @@ function Bukvar:lookupResult(word)
         -- o ReaderDictionary trata como texto o que não vem de um .ifo HTML e tira as tags:
         -- showDict (abaixo) devolve o HTML antes de mostrar
         bukvar_html = html,
+        bukvar_in_deck = in_deck,
         is_html = true,
         css = BukvarDict.CSS,
     }

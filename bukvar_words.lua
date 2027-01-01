@@ -70,7 +70,7 @@ return function(Bukvar)
             show_func = function(popup)
                 if not popup or not self:isEnabled() then return false end
                 for _, r in ipairs(popup.results or {}) do
-                    if r.dict == DICT_NAME then return true end
+                    if r.dict == DICT_NAME then return not r.bukvar_in_deck end
                 end
                 return false
             end,
