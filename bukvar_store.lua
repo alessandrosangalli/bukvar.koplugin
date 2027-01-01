@@ -97,6 +97,7 @@ function M.saveWord(d, w, now, uid)
         page = w.page,
         created = now,
         srs = Srs.newSrs(),
+        aiReviewed = false,
         updated = now,
     }
     d.updatedAt = now
@@ -145,6 +146,7 @@ function M.saveSentence(d, sentence, pt, page, bookId, now, uid)
         page = page,
         created = now,
         srs = Srs.newSrs(),
+        aiReviewed = false,
         updated = now,
     }
     d.updatedAt = now
